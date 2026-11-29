@@ -31,5 +31,6 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   minLessonsForReview: POLICY_DEFAULTS.minLessonsForReview,
   allowIndependentStudentLogin: POLICY_DEFAULTS.allowIndependentStudentLogin,
   allowTrialLessons: POLICY_DEFAULTS.allowTrialLessons,
+  dataRetentionDays: POLICY_DEFAULTS.dataRetentionDays,
   rankingWeights: { ...DEFAULT_RANKING_WEIGHTS },
 };

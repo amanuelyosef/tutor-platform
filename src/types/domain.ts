@@ -307,6 +307,11 @@ export interface ParentFeedback {
   comment: string;
   isFlagged: boolean;
   isHiddenByAdmin: boolean;
+  flagReason?: string;
+  flaggedByUserId?: string;
+  moderatedBy?: string;
+  moderatedAt?: string;
+  moderationNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -346,12 +351,86 @@ export interface AppNotification {
 }
 
 /**
+ * 19. Booking-scoped supervised chat message (SRS Sec 3.9 & 4.2, Guideline Sec 6).
+ */
+export interface ChatMessage {
+  id: string;
+  bookingId: string;
+  senderUserId: string;
+  senderRole: UserRole;
+  senderName: string;
+  body: string;
+  /** True for all K-12 student-accessible threads (Guideline Sec 6 Parent CC). */
+  isParentSupervised: boolean;
+  createdAt: string;
+}
+
+export type LearningMaterialType = 'WORKSHEET' | 'PAST_PAPER' | 'ASSIGNMENT' | 'LINK';
+
+/**
+ * 20. Tutor-shared learning material & assignment entity (SRS Sec 2.1 & 3.10).
+ */
+export interface LearningMaterial {
+  id: string;
+  bookingId: string;
+  studentId: string;
+  tutorId: string;
+  title: string;
+  type: LearningMaterialType;
+  description: string;
+  resourceLabel: string; // e.g., PDF filename or external URL
+  dueDate?: string;
+  completedByStudent: boolean;
+  createdAt: string;
+}
+
+/**
+ * 21. Offline/manual payment confirmation record (PO-04).
+ */
+export interface ManualPaymentRecord {
+  id: string;
+  bookingId: string;
+  parentId: string;
+  amountEtb: number;
+  lessonsCovered: number;
+  referenceNote: string;
+  method: 'OFFLINE_MANUAL';
+  confirmedAt: string;
+}
+
+/**
+ * 22. Per-user notification delivery channel preferences (SRS Sec 3.9).
+ */
+export interface NotificationPreferences {
+  userId: string;
+  inApp: boolean;
+  email: boolean;
+  sms: boolean;
+}
+
+/**
+ * 23. Platform governance & safeguarding audit log entry (PO-06).
+ */
+export interface AuditLogEntry {
+  id: string;
+  actorUserId: string;
+  actorRole: UserRole;
+  actorName: string;
+  action: string;
+  targetType: 'TUTOR' | 'BOOKING' | 'FEEDBACK' | 'SAFETY' | 'CONFIG' | 'PAYMENT';
+  targetId: string;
+  summary: string;
+  createdAt: string;
+}
+
+/**
  * Configurable Product-Owner policy and scoring parameters (PO-01 to PO-06).
  */
 export interface SystemConfig {
   minLessonsForReview: number;
   allowIndependentStudentLogin: boolean;
   allowTrialLessons: boolean;
+  dataRetentionDays?: number;
   rankingWeights: {
     w1BayesianRating: number;
     w2Completion: number;

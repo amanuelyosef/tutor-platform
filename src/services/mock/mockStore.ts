@@ -27,6 +27,15 @@ function isValidMockState(value: unknown): value is MockDatabaseState {
     Array.isArray(candidate.lessons) &&
     Array.isArray(candidate.attendance) &&
     Array.isArray(candidate.safetyReports) &&
+    Array.isArray(candidate.progressReports) &&
+    Array.isArray(candidate.feedback) &&
+    Array.isArray(candidate.tutorScores) &&
+    Array.isArray(candidate.notifications) &&
+    Array.isArray(candidate.messages) &&
+    Array.isArray(candidate.learningMaterials) &&
+    Array.isArray(candidate.manualPayments) &&
+    Array.isArray(candidate.notificationPreferences) &&
+    Array.isArray(candidate.auditLogs) &&
     typeof candidate.credentials === 'object' &&
     candidate.credentials !== null
   );

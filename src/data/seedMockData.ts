@@ -1,11 +1,17 @@
 import { DEFAULT_SYSTEM_CONFIG } from '@/config/policyDefaults';
+import { recalculateAllTutorScoresSync } from '@/lib/rankingEngine';
 import type {
   AppNotification,
   AttendanceRecord,
+  AuditLogEntry,
   Booking,
+  ChatMessage,
   Curriculum,
   GradeLevel,
+  LearningMaterial,
   Lesson,
+  ManualPaymentRecord,
+  NotificationPreferences,
   ParentFeedback,
   ParentProfile,
   ProgressReport,
@@ -49,7 +55,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
   {
     userId: 'usr_tutor_abebe',
     label: 'Abebe Kebede',
-    sublabel: 'Verified Tutor • Rank #1 (91.4)',
+    sublabel: 'Verified Tutor • Rank #1',
     role: 'TUTOR',
     email: 'abebe@demo.et',
     password: DEMO_PASSWORD,
@@ -106,11 +112,25 @@ export interface MockDatabaseState {
   feedback: ParentFeedback[];
   tutorScores: TutorScore[];
   notifications: AppNotification[];
+  messages: ChatMessage[];
+  learningMaterials: LearningMaterial[];
+  manualPayments: ManualPaymentRecord[];
+  notificationPreferences: NotificationPreferences[];
+  auditLogs: AuditLogEntry[];
   locations: string[];
   systemConfig: SystemConfig;
 }
 
-export const MOCK_SCHEMA_VERSION = 3;
+export const MOCK_SCHEMA_VERSION = 5;
+
+function makeEatDate(daysOffset: number): string {
+  const eatNow = new Date(Date.now() + 3 * 3_600_000);
+  eatNow.setUTCDate(eatNow.getUTCDate() + daysOffset);
+  const yyyy = eatNow.getUTCFullYear();
+  const mm = String(eatNow.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(eatNow.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 function makeEatIso(daysOffset: number, hour: number, minute: number): string {
   const eatNow = new Date(Date.now() + 3 * 3_600_000);
@@ -204,6 +224,24 @@ export function createInitialMockState(): MockDatabaseState {
       fullName: 'Yonas Alemayehu',
       createdAt: '2026-09-05T09:45:00.000Z',
     },
+    {
+      id: 'usr_parent_bereket',
+      email: 'bereket.hist@demo.et',
+      phone: '+251 916 111 222',
+      role: 'PARENT',
+      status: 'ACTIVE',
+      fullName: 'Bereket Mekonnen',
+      createdAt: '2026-08-12T08:00:00.000Z',
+    },
+    {
+      id: 'usr_parent_rahel',
+      email: 'rahel.hist@demo.et',
+      phone: '+251 917 333 444',
+      role: 'PARENT',
+      status: 'ACTIVE',
+      fullName: 'Rahel Tesfaye',
+      createdAt: '2026-08-22T09:00:00.000Z',
+    },
   ];
 
   const credentials: Record<string, string> = Object.fromEntries(
@@ -218,6 +256,22 @@ export function createInitialMockState(): MockDatabaseState {
       city: 'Addis Ababa',
       subCity: 'Bole',
       preferredContact: 'PHONE',
+    },
+    {
+      id: 'par_hist_bereket',
+      userId: 'usr_parent_bereket',
+      fullName: 'Bereket Mekonnen',
+      city: 'Addis Ababa',
+      subCity: 'Yeka',
+      preferredContact: 'PHONE',
+    },
+    {
+      id: 'par_hist_rahel',
+      userId: 'usr_parent_rahel',
+      fullName: 'Rahel Tesfaye',
+      city: 'Addis Ababa',
+      subCity: 'CMC / Summit',
+      preferredContact: 'EMAIL',
     },
   ];
 
@@ -249,6 +303,32 @@ export function createInitialMockState(): MockDatabaseState {
       requiredSubjectIds: ['subj_eth_english', 'subj_eth_math'],
       learningNeeds:
         'Reading comprehension fluency, structured vocabulary building, and Grade 5 fractions mastery.',
+    },
+    {
+      id: 'stu_hist_liya',
+      parentId: 'par_hist_bereket',
+      userId: null,
+      fullName: 'Liya Mekonnen',
+      dateOfBirth: '2009-10-03',
+      educationLevel: 'HIGH_SCHOOL',
+      curriculumId: 'curr_eth_nat',
+      gradeId: 'grade_eth_g11',
+      schoolName: 'School of Tomorrow',
+      requiredSubjectIds: ['subj_eth_chemistry'],
+      learningNeeds: 'Grade 11 stoichiometry and chemical equilibrium preparation.',
+    },
+    {
+      id: 'stu_hist_noah',
+      parentId: 'par_hist_rahel',
+      userId: null,
+      fullName: 'Noah Tesfaye',
+      dateOfBirth: '2010-06-19',
+      educationLevel: 'HIGH_SCHOOL',
+      curriculumId: 'curr_cambridge',
+      gradeId: 'grade_cam_igcse',
+      schoolName: 'International Community School',
+      requiredSubjectIds: ['subj_cam_physics'],
+      learningNeeds: 'IGCSE Thermal Physics and Waves revision.',
     },
   ];
 
@@ -600,6 +680,40 @@ export function createInitialMockState(): MockDatabaseState {
       preferredScheduleNote: 'Mon & Fri 17:00–18:00 (Online Google Meet)',
       createdAt: makeEatIso(-9, 11, 15),
     },
+    {
+      id: 'bkg_hist_yonas_1',
+      parentId: 'par_hist_bereket',
+      studentId: 'stu_hist_liya',
+      tutorId: 'tut_yonas',
+      subjectId: 'subj_eth_chemistry',
+      curriculumId: 'curr_eth_nat',
+      gradeId: 'grade_eth_g11',
+      deliveryMode: 'PHYSICAL',
+      locationDetails: 'Yeka Signal Area, Addis Ababa',
+      agreedRateEtb: 700,
+      isTrial: false,
+      status: 'COMPLETED',
+      completedLessonsCount: 6,
+      preferredScheduleNote: 'Completed Term 1 Grade 11 Chemistry Intensive',
+      createdAt: makeEatIso(-45, 10, 0),
+    },
+    {
+      id: 'bkg_hist_abebe_1',
+      parentId: 'par_hist_rahel',
+      studentId: 'stu_hist_noah',
+      tutorId: 'tut_abebe',
+      subjectId: 'subj_cam_physics',
+      curriculumId: 'curr_cambridge',
+      gradeId: 'grade_cam_igcse',
+      deliveryMode: 'PHYSICAL',
+      locationDetails: 'CMC / Summit Residence, Addis Ababa',
+      agreedRateEtb: 850,
+      isTrial: false,
+      status: 'COMPLETED',
+      completedLessonsCount: 8,
+      preferredScheduleNote: 'Completed IGCSE Mock Exam Physics Block',
+      createdAt: makeEatIso(-52, 10, 0),
+    },
   ];
 
   const lessons: Lesson[] = [
@@ -695,79 +809,366 @@ export function createInitialMockState(): MockDatabaseState {
       bookingId: 'bkg_kidus_abebe',
       studentId: 'stu_kidus',
       tutorId: 'tut_abebe',
-      periodStart: '2026-11-02',
-      periodEnd: '2026-11-23',
-      topicsCovered: 'IGCSE Forces, Momentum, and Distance–Time Graphs',
-      masteryScore: 4,
-      assessmentPercent: 84,
+      periodStart: makeEatDate(-28),
+      periodEnd: makeEatDate(-21),
+      topicsCovered: 'Diagnostic Baseline: Kinematics & Speed–Time Graphs',
+      masteryScore: 3,
+      assessmentPercent: 68,
       isBaseline: true,
-      areasOfImprovement: 'Unit conversions in multi-step acceleration questions',
+      areasOfImprovement: 'Unit conversions between km/h and m/s and gradient reading',
+      attentionAreas: 'Remembering to calculate area under velocity–time graphs for distance',
+      recommendations: 'Review SI unit prefixes and solve 4 foundational motion-graph exercises.',
+      behavioralNotes: {
+        participation: 4,
+        motivation: 4,
+        confidence: 3,
+        engagement: 4,
+        comment: 'Attentive during diagnostic walkthrough; gains speed with structured prompts.',
+      },
+      createdAt: makeEatIso(-21, 18, 30),
+    },
+    {
+      id: 'prg_2',
+      bookingId: 'bkg_kidus_abebe',
+      studentId: 'stu_kidus',
+      tutorId: 'tut_abebe',
+      periodStart: makeEatDate(-20),
+      periodEnd: makeEatDate(-14),
+      topicsCovered: "Forces, Newton's Laws & Vector Resolution",
+      masteryScore: 4,
+      assessmentPercent: 79,
+      isBaseline: false,
+      areasOfImprovement: 'Drawing clear free-body diagrams before computing resultant forces',
       attentionAreas: 'Checking vector direction signs under timed exam conditions',
-      recommendations: 'Complete 2 timed IGCSE Paper 4 kinematics questions before Tuesday.',
+      recommendations: 'Practice 3 resultant-force and terminal-velocity IGCSE past questions.',
       behavioralNotes: {
         participation: 5,
         motivation: 4,
         confidence: 4,
         engagement: 5,
-        comment: 'Asks thoughtful conceptual questions during graph interpretation exercises.',
+        comment: 'Asks thoughtful conceptual questions during force diagram exercises.',
       },
-      createdAt: '2026-11-23T18:30:00+03:00',
+      createdAt: makeEatIso(-14, 18, 30),
     },
-  ];
-
-  const feedback: ParentFeedback[] = [];
-
-  const tutorScores: TutorScore[] = [
     {
+      id: 'prg_3',
+      bookingId: 'bkg_kidus_abebe',
+      studentId: 'stu_kidus',
       tutorId: 'tut_abebe',
-      overallScore: 91.4,
-      componentScores: {
-        bayesianRating: 92,
-        completionReliability: 96,
-        punctualityRate: 94,
-        studentProgressDelta: 86,
-        profileConsistency: 90,
+      periodStart: makeEatDate(-13),
+      periodEnd: makeEatDate(-4),
+      topicsCovered: 'Momentum Conservation & Timed Paper 4 Problems',
+      masteryScore: 5,
+      assessmentPercent: 88,
+      isBaseline: false,
+      areasOfImprovement: 'Sustaining precision on multi-mark impulse calculations',
+      attentionAreas: 'Double-checking significant figures in final numerical answers',
+      recommendations: 'Complete 2 timed IGCSE Paper 4 momentum & energy conservation sets before next session.',
+      behavioralNotes: {
+        participation: 5,
+        motivation: 5,
+        confidence: 5,
+        engagement: 5,
+        comment: 'Confidently walks through derivations aloud and self-corrects unit checks.',
       },
-      completedLessonsCount: 48,
-      verifiedReviewsCount: 14,
-      rankPosition: 1,
-      calculatedAt: '2026-11-28T06:00:00.000Z',
+      createdAt: makeEatIso(-4, 18, 30),
     },
     {
+      id: 'prg_maya_1',
+      bookingId: 'bkg_maya_yonas_online',
+      studentId: 'stu_maya',
       tutorId: 'tut_yonas',
-      overallScore: 88.2,
-      componentScores: {
-        bayesianRating: 89,
-        completionReliability: 93,
-        punctualityRate: 91,
-        studentProgressDelta: 82,
-        profileConsistency: 88,
+      periodStart: makeEatDate(-11),
+      periodEnd: makeEatDate(-5),
+      topicsCovered: 'Diagnostic Baseline: Fractions, Equivalent Denominators & Word Problems',
+      masteryScore: 3,
+      assessmentPercent: 72,
+      isBaseline: true,
+      areasOfImprovement: 'Finding lowest common denominators quickly for unlike fractions',
+      attentionAreas: 'Translating two-step Amharic/English word problems into fraction equations',
+      recommendations: 'Complete 6 visual fraction-bar comparison exercises prior to Friday online lesson.',
+      behavioralNotes: {
+        participation: 4,
+        motivation: 5,
+        confidence: 4,
+        engagement: 4,
+        comment: 'Enthusiastic and focused on screen sharing; enjoys step-by-step puzzles.',
       },
-      completedLessonsCount: 31,
-      verifiedReviewsCount: 9,
-      rankPosition: 2,
-      calculatedAt: '2026-11-28T06:00:00.000Z',
-    },
-    {
-      tutorId: 'tut_hanna',
-      overallScore: 84.5,
-      componentScores: {
-        bayesianRating: 84,
-        completionReliability: 92,
-        punctualityRate: 90,
-        studentProgressDelta: 78,
-        profileConsistency: 82,
-      },
-      completedLessonsCount: 4,
-      verifiedReviewsCount: 1,
-      rankPosition: 3,
-      calculatedAt: '2026-11-28T06:00:00.000Z',
+      createdAt: makeEatIso(-5, 18, 30),
     },
   ];
 
-  const notifications: AppNotification[] = [];
+  const feedback: ParentFeedback[] = [
+    {
+      id: 'fb_hist_1',
+      bookingId: 'bkg_hist_yonas_1',
+      parentId: 'par_hist_bereket',
+      tutorId: 'tut_yonas',
+      ratings: {
+        effectiveness: 3,
+        punctuality: 3,
+        communication: 2,
+        professionalism: 2,
+        engagement: 3,
+        improvement: 3,
+      },
+      comment:
+        'Chemistry sessions covered the syllabus, though personal schedule disagreements outside class created tension.',
+      isFlagged: true,
+      isHiddenByAdmin: false,
+      flagReason: 'Contains off-topic personal remark unrelated to teaching',
+      flaggedByUserId: 'usr_tutor_yonas',
+      createdAt: makeEatIso(-18, 15, 20),
+      updatedAt: makeEatIso(-18, 15, 20),
+    },
+    {
+      id: 'fb_hist_2',
+      bookingId: 'bkg_hist_abebe_1',
+      parentId: 'par_hist_rahel',
+      tutorId: 'tut_abebe',
+      ratings: {
+        effectiveness: 5,
+        punctuality: 5,
+        communication: 5,
+        professionalism: 5,
+        engagement: 5,
+        improvement: 4,
+      },
+      comment: 'Exceptionally clear IGCSE Physics explanations and always punctual.',
+      isFlagged: false,
+      isHiddenByAdmin: false,
+      createdAt: makeEatIso(-16, 12, 10),
+      updatedAt: makeEatIso(-16, 12, 10),
+    },
+  ];
 
-  return {
+  const tutorScores: TutorScore[] = [];
+
+  const notifications: AppNotification[] = [
+    {
+      id: 'notif_seed_1',
+      userId: 'usr_parent_selamawit',
+      type: 'NEW_PROGRESS_REPORT',
+      title: 'New Progress Report Available for Kidus',
+      body: 'Abebe Kebede posted a new IGCSE Physics progress report (Mastery 5/5).',
+      referenceId: 'prg_3',
+      isRead: false,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-4, 18, 35),
+    },
+    {
+      id: 'notif_seed_2',
+      userId: 'usr_parent_selamawit',
+      type: 'LESSON_SCHEDULED',
+      title: 'Lesson Confirmed: IGCSE Physics',
+      body: 'Upcoming session with Abebe Kebede is scheduled in Bole Atlas.',
+      referenceId: 'les_2',
+      isRead: true,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-2, 11, 0),
+    },
+    {
+      id: 'notif_seed_3',
+      userId: 'usr_tutor_abebe',
+      type: 'NEW_BOOKING_REQUEST',
+      title: 'New Trial Request: IGCSE Mathematics',
+      body: 'Selamawit Tadesse requested an Online Trial session for Kidus Tadesse.',
+      referenceId: 'bkg_kidus_abebe_math_req',
+      isRead: false,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-1, 14, 35),
+    },
+    {
+      id: 'notif_seed_4',
+      userId: 'usr_tutor_abebe',
+      type: 'NEW_VERIFIED_FEEDBACK',
+      title: 'New Verified Parent Review Received',
+      body: 'Rahel Tesfaye submitted a 4.8★ verified parent evaluation for IGCSE Physics.',
+      referenceId: 'fb_hist_2',
+      isRead: false,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-16, 12, 15),
+    },
+    {
+      id: 'notif_seed_5',
+      userId: 'usr_admin_tigist',
+      type: 'TUTOR_VERIFICATION_PENDING',
+      title: '1 Pending Tutor Verification: Dawit Hailu',
+      body: 'Dawit Hailu submitted BSc Mathematics credentials awaiting Admin KYC review.',
+      referenceId: 'tut_dawit',
+      isRead: false,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-2, 9, 30),
+    },
+    {
+      id: 'notif_seed_6',
+      userId: 'usr_admin_tigist',
+      type: 'FEEDBACK_FLAGGED',
+      title: '1 Flagged Review Awaiting Moderation',
+      body: 'Yonas Alemayehu flagged a parent review for off-topic personal remarks.',
+      referenceId: 'fb_hist_1',
+      isRead: false,
+      channel: 'IN_APP',
+      createdAt: makeEatIso(-3, 15, 25),
+    },
+  ];
+
+  const messages: ChatMessage[] = [
+    {
+      id: 'msg_1',
+      bookingId: 'bkg_kidus_abebe',
+      senderUserId: 'usr_tutor_abebe',
+      senderRole: 'TUTOR',
+      senderName: 'Abebe Kebede',
+      body: 'Selamawit & Kidus — I uploaded the IGCSE Physics Paper 4 Kinematics & Graphs past paper. Kidus, please work through Questions 1–4 before Wednesday.',
+      isParentSupervised: true,
+      createdAt: makeEatIso(-3, 17, 15),
+    },
+    {
+      id: 'msg_2',
+      bookingId: 'bkg_kidus_abebe',
+      senderUserId: 'usr_student_kidus',
+      senderRole: 'STUDENT',
+      senderName: 'Kidus Tadesse',
+      body: 'Thank you Teacher Abebe! I solved Questions 1–3 and want to review the deceleration gradient in Question 4(b) during our next session.',
+      isParentSupervised: true,
+      createdAt: makeEatIso(-2, 18, 40),
+    },
+    {
+      id: 'msg_3',
+      bookingId: 'bkg_kidus_abebe',
+      senderUserId: 'usr_parent_selamawit',
+      senderRole: 'PARENT',
+      senderName: 'Selamawit Tadesse',
+      body: 'Thanks Abebe for sharing the practice set early. Kidus has set aside 45 minutes tonight to review Question 4(b) before your lesson.',
+      isParentSupervised: true,
+      createdAt: makeEatIso(-2, 19, 10),
+    },
+    {
+      id: 'msg_4',
+      bookingId: 'bkg_maya_yonas_online',
+      senderUserId: 'usr_tutor_yonas',
+      senderRole: 'TUTOR',
+      senderName: 'Yonas Alemayehu',
+      body: 'Hello Selamawit, our Google Meet room (https://meet.google.com/brp-eth-math) is confirmed for the upcoming Grade 5 Fractions online lesson.',
+      isParentSupervised: true,
+      createdAt: makeEatIso(-1, 16, 0),
+    },
+  ];
+
+  const learningMaterials: LearningMaterial[] = [
+    {
+      id: 'mat_1',
+      bookingId: 'bkg_kidus_abebe',
+      studentId: 'stu_kidus',
+      tutorId: 'tut_abebe',
+      title: 'IGCSE Physics Paper 4 — Kinematics & Graphs',
+      type: 'PAST_PAPER',
+      description:
+        'Timed Cambridge Paper 4 structured questions covering speed–time graphs, acceleration, and stopping distance.',
+      resourceLabel: 'IGCSE_0625_Paper4_Kinematics.pdf',
+      completedByStudent: true,
+      createdAt: makeEatIso(-6, 15, 0),
+    },
+    {
+      id: 'mat_2',
+      bookingId: 'bkg_kidus_abebe',
+      studentId: 'stu_kidus',
+      tutorId: 'tut_abebe',
+      title: 'Forces & Momentum Practice Worksheet',
+      type: 'ASSIGNMENT',
+      description:
+        'Complete Questions 1–6 showing clear free-body diagrams, resultant forces, and SI unit conversions.',
+      resourceLabel: 'Forces_Momentum_Practice_W4.pdf',
+      dueDate: makeEatDate(2),
+      completedByStudent: false,
+      createdAt: makeEatIso(-2, 16, 30),
+    },
+    {
+      id: 'mat_3',
+      bookingId: 'bkg_maya_yonas_online',
+      studentId: 'stu_maya',
+      tutorId: 'tut_yonas',
+      title: 'Grade 5 Fractions Visual Study Guide',
+      type: 'WORKSHEET',
+      description:
+        'Visual fraction-bar comparison exercises for finding lowest common denominators and equivalent fractions.',
+      resourceLabel: 'Grade5_Fractions_Visual_Guide.pdf',
+      completedByStudent: false,
+      createdAt: makeEatIso(-3, 14, 0),
+    },
+  ];
+
+  const manualPayments: ManualPaymentRecord[] = [
+    {
+      id: 'pay_1',
+      bookingId: 'bkg_kidus_abebe',
+      parentId: 'par_selamawit',
+      amountEtb: 1700,
+      lessonsCovered: 2,
+      referenceNote: 'CBE Mobile Transfer Ref #FT2611982',
+      method: 'OFFLINE_MANUAL',
+      confirmedAt: makeEatIso(-3, 10, 45),
+    },
+  ];
+
+  const notificationPreferences: NotificationPreferences[] = [
+    { userId: 'usr_parent_selamawit', inApp: true, email: true, sms: false },
+    { userId: 'usr_tutor_abebe', inApp: true, email: true, sms: false },
+    { userId: 'usr_tutor_dawit', inApp: true, email: true, sms: false },
+    { userId: 'usr_student_kidus', inApp: true, email: false, sms: false },
+    { userId: 'usr_admin_tigist', inApp: true, email: true, sms: false },
+  ];
+
+  const auditLogs: AuditLogEntry[] = [
+    {
+      id: 'aud_1',
+      actorUserId: 'usr_admin_tigist',
+      actorRole: 'ADMIN',
+      actorName: 'Tigist Bekele',
+      action: 'TUTOR_VERIFIED',
+      targetType: 'TUTOR',
+      targetId: 'tut_abebe',
+      summary: 'Verified Abebe Kebede (MSc Physics, Addis Ababa University) for public discovery.',
+      createdAt: '2026-08-20T09:15:00.000Z',
+    },
+    {
+      id: 'aud_2',
+      actorUserId: 'usr_admin_tigist',
+      actorRole: 'ADMIN',
+      actorName: 'Tigist Bekele',
+      action: 'TUTOR_VERIFIED',
+      targetType: 'TUTOR',
+      targetId: 'tut_yonas',
+      summary: 'Verified Yonas Alemayehu (BSc Chemical Engineering, AASTU) for public discovery.',
+      createdAt: '2026-09-08T11:30:00.000Z',
+    },
+    {
+      id: 'aud_3',
+      actorUserId: 'usr_admin_tigist',
+      actorRole: 'ADMIN',
+      actorName: 'Tigist Bekele',
+      action: 'TUTOR_VERIFIED',
+      targetType: 'TUTOR',
+      targetId: 'tut_hanna',
+      summary: 'Verified Hanna Girma (BA English & Biology Minor, AAU) for public discovery.',
+      createdAt: '2026-11-15T14:00:00.000Z',
+    },
+    {
+      id: 'aud_4',
+      actorUserId: 'usr_admin_tigist',
+      actorRole: 'ADMIN',
+      actorName: 'Tigist Bekele',
+      action: 'CONFIG_BASELINE',
+      targetType: 'CONFIG',
+      targetId: 'system_config',
+      summary:
+        'Initialized PO-03 Bayesian ranking weights (35/25/15/15/10, C=4.2, m=5), minLessonsForReview=2, and PO-06 retention=1095 days.',
+      createdAt: '2026-08-01T07:30:00.000Z',
+    },
+  ];
+
+  const initialState: MockDatabaseState = {
     schemaVersion: MOCK_SCHEMA_VERSION,
     currentUserId: null,
     users,
@@ -789,10 +1190,18 @@ export function createInitialMockState(): MockDatabaseState {
     feedback,
     tutorScores,
     notifications,
+    messages,
+    learningMaterials,
+    manualPayments,
+    notificationPreferences,
+    auditLogs,
     locations: [...SEED_ADDIS_ABABA_LOCATIONS],
     systemConfig: {
       ...DEFAULT_SYSTEM_CONFIG,
       rankingWeights: { ...DEFAULT_SYSTEM_CONFIG.rankingWeights },
     },
   };
+
+  recalculateAllTutorScoresSync(initialState);
+  return initialState;
 }
