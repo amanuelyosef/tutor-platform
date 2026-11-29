@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -30,6 +30,7 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const mouseDownOnBackdropRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,10 +58,14 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-[1px]"
+      onMouseDown={(e) => {
+        mouseDownOnBackdropRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (mouseDownOnBackdropRef.current && e.target === e.currentTarget) {
           onClose();
         }
+        mouseDownOnBackdropRef.current = false;
       }}
     >
       <div

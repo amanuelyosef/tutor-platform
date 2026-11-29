@@ -58,7 +58,7 @@ export function PrototypeRoleSwitcher() {
   }
 
   return (
-    <div className="fixed bottom-[4.5rem] right-3 sm:right-5 lg:bottom-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-[4.5rem] right-3 sm:right-5 lg:bottom-5 z-40 flex flex-col items-end">
       {open && (
         <div
           role="dialog"

@@ -255,7 +255,7 @@ export function AdminDashboardPage() {
               Ranking Formula Config
             </h3>
             <p className="text-xs text-text-secondary mt-1">
-              Tune Bayesian weights (w1–w5, C, m) and moderate flagged feedback (Phase 4).
+              Tune Bayesian weights (w1–w5, C, m), run simulator, and moderate flagged feedback.
             </p>
           </Card>
         </Link>

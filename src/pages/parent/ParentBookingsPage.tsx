@@ -558,7 +558,7 @@ export function ParentBookingsPage() {
                     <div className="border-t border-border-subtle pt-4 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs font-semibold text-text-secondary">
-                          Completed sessions count toward Phase 4 verified reviews (
+                          Completed sessions count toward verified reviews (
                           {booking.completedLessonsCount}/{minLessonsForReview} minimum threshold).
                         </p>
                       </div>

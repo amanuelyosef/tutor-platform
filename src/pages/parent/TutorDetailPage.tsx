@@ -100,7 +100,7 @@ export function TutorDetailPage() {
     };
   }, [tutorId, user?.id, dataVersion]);
 
-  if (loading) {
+  if (loading && detail?.tutor.id !== tutorId) {
     return (
       <div className="space-y-5">
         <SkeletonCard />

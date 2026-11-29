@@ -4,6 +4,7 @@ import {
   Award,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   FileCheck2,
   Inbox,
@@ -231,6 +232,11 @@ export function TutorDashboardPage() {
             My Schedule
           </Button>
         </Link>
+        <Link to="/tutor/reports">
+          <Button variant="outline" size="sm" leftIcon={<ClipboardCheck className="h-4 w-4" />}>
+            Submit Progress Report
+          </Button>
+        </Link>
       </div>
 
       {/* Starter Profile Summary + Performance Preview */}
@@ -348,6 +354,11 @@ export function TutorDashboardPage() {
                     {tutorScore.verifiedReviewsCount} verified parent reviews (anti-gaming Bayesian
                     score).
                   </p>
+                  <Link to="/tutor/performance" className="inline-block">
+                    <Button variant="outline" size="sm">
+                      View Score Breakdown &amp; Reviews
+                    </Button>
+                  </Link>
                 </div>
               ) : (
                 <div className="space-y-2">

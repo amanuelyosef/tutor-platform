@@ -64,7 +64,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Progress',
       to: '/parent/progress',
       icon: TrendingUp,
-      phaseTag: 'P4',
       mobilePrimary: true,
     },
     {
@@ -72,7 +71,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Messages',
       to: '/parent/messages',
       icon: MessageSquare,
-      phaseTag: 'P5',
     },
   ],
   TUTOR: [
@@ -109,21 +107,18 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Reports',
       to: '/tutor/reports',
       icon: ClipboardCheck,
-      phaseTag: 'P4',
     },
     {
       label: 'Score & Reviews',
       mobileLabel: 'Score',
       to: '/tutor/performance',
       icon: Award,
-      phaseTag: 'P4',
     },
     {
       label: 'Messages',
       mobileLabel: 'Messages',
       to: '/tutor/messages',
       icon: MessageSquare,
-      phaseTag: 'P5',
     },
   ],
   STUDENT: [
@@ -146,7 +141,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Progress',
       to: '/student/progress',
       icon: TrendingUp,
-      phaseTag: 'P4',
       mobilePrimary: true,
     },
     {
@@ -154,7 +148,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Materials',
       to: '/student/materials',
       icon: BookOpen,
-      phaseTag: 'P5',
       mobilePrimary: true,
     },
   ],
@@ -191,7 +184,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Ranking',
       to: '/admin/ranking',
       icon: SlidersHorizontal,
-      phaseTag: 'P4',
       mobilePrimary: true,
     },
     {
@@ -199,7 +191,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, NavItemConfig[]> = {
       mobileLabel: 'Safety',
       to: '/admin/safety',
       icon: AlertTriangle,
-      phaseTag: 'P5',
     },
   ],
 };

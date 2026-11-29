@@ -244,7 +244,7 @@ export function ParentDashboardPage() {
               View Progress
             </h3>
             <p className="text-xs text-text-secondary mt-1">
-              Review mastery trends, attendance logs, and verified reviews (Phase 4).
+              Review mastery trends, attendance logs, and verified reviews.
             </p>
           </Card>
         </Link>

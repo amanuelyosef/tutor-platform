@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, CheckCircle2, Info, MapPin, ShieldCheck, Video } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
@@ -10,9 +10,10 @@ import { Select, type SelectOption } from '@/components/ui/Select';
 import { Toggle } from '@/components/ui/Toggle';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
-import { DAY_NAMES_SHORT } from '@/lib/dateUtils';
 import { cn } from '@/lib/cn';
-import { bookingService, configService, curriculumService, studentService } from '@/services';
+import { DAY_NAMES_SHORT } from '@/lib/dateUtils';
+import { loadTaxonomyMaps } from '@/lib/taxonomyLookup';
+import { bookingService, configService, studentService } from '@/services';
 import type { StudentWithAccountInfo } from '@/services/interfaces/studentService';
 import type { PublicTutorProfile } from '@/services/interfaces/tutorService';
 import { loadMockState } from '@/services/mock/mockStore';
@@ -62,66 +63,57 @@ export function RequestBookingModal({
   const [error, setError] = useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = useState<Booking | null>(null);
 
+  const mappingsRef = useRef(subjectMappings);
+  mappingsRef.current = subjectMappings;
+  const deliveryModeRef = useRef(tutor.deliveryMode);
+  deliveryModeRef.current = tutor.deliveryMode;
+
   useEffect(() => {
     if (!isOpen || !user) return;
     let active = true;
+    const currentUserId = user.id;
 
     async function hydrateForm() {
-      if (!user) return;
       setLoading(true);
       setError(null);
       setCreatedBooking(null);
 
       try {
-        const [studentList, allCurricula, sysConfig] = await Promise.all([
-          studentService.getStudentsByParentUserId(user.id),
-          curriculumService.getCurricula(false),
+        const [studentList, taxMaps, sysConfig] = await Promise.all([
+          studentService.getStudentsByParentUserId(currentUserId),
+          loadTaxonomyMaps(),
           configService.getSystemConfig(),
         ]);
-
-        const cMap = new Map<string, Curriculum>(allCurricula.map((c) => [c.id, c]));
-        const gMap = new Map<string, GradeLevel>();
-        const sMap = new Map<string, Subject>();
-
-        await Promise.all(
-          allCurricula.map(async (curr) => {
-            const [grades, subjects] = await Promise.all([
-              curriculumService.getGradesByCurriculum(curr.id),
-              curriculumService.getSubjectsByCurriculum(curr.id, false),
-            ]);
-            grades.forEach((g) => gMap.set(g.id, g));
-            subjects.forEach((s) => sMap.set(s.id, s));
-          }),
-        );
 
         if (!active) return;
 
         const mockState = loadMockState();
-        const parentProfile = mockState.parents.find((p) => p.userId === user.id);
+        const parentProfile = mockState.parents.find((p) => p.userId === currentUserId);
         const subCity = parentProfile?.subCity || BRAND_CONFIG.defaultCity;
 
         setChildren(studentList);
-        setCurriculumMap(cMap);
-        setGradeMap(gMap);
-        setSubjectMap(sMap);
+        setCurriculumMap(taxMaps.curriculumMap);
+        setGradeMap(taxMaps.gradeMap);
+        setSubjectMap(taxMaps.subjectMap);
         setAllowTrialLessons(sysConfig.allowTrialLessons);
 
         const defaultStudent = studentList[0]?.student ?? null;
         setSelectedStudentId(defaultStudent?.id ?? '');
 
+        const currentMappings = mappingsRef.current;
         const preferredMapping =
           (defaultStudent &&
-            subjectMappings.find(
+            currentMappings.find(
               (m) =>
                 m.curriculumId === defaultStudent.curriculumId &&
                 defaultStudent.requiredSubjectIds.includes(m.subjectId),
             )) ||
           (defaultStudent &&
-            subjectMappings.find((m) => m.curriculumId === defaultStudent.curriculumId)) ||
-          subjectMappings[0];
+            currentMappings.find((m) => m.curriculumId === defaultStudent.curriculumId)) ||
+          currentMappings[0];
 
         setSelectedMappingId(preferredMapping?.id ?? '');
-        setDeliveryMode(tutor.deliveryMode === 'ONLINE' ? 'ONLINE' : 'PHYSICAL');
+        setDeliveryMode(deliveryModeRef.current === 'ONLINE' ? 'ONLINE' : 'PHYSICAL');
         setLocationDetails(`${subCity} — Family Residence, Parent Present`);
         setPreferredScheduleNote('');
         setIsTrial(false);
@@ -134,7 +126,7 @@ export function RequestBookingModal({
     return () => {
       active = false;
     };
-  }, [isOpen, user, tutor.id, tutor.deliveryMode, subjectMappings]);
+  }, [isOpen, user?.id, tutor.id]);
 
   // Auto-suggest best matching subject whenever parent switches child
   useEffect(() => {
@@ -204,7 +196,7 @@ export function RequestBookingModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!user) return;
+    if (!user || submitting || createdBooking) return;
     setError(null);
 
     const selectedChild = children.find((c) => c.student.id === selectedStudentId)?.student;

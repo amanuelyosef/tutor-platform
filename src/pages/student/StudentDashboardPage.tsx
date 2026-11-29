@@ -15,9 +15,15 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
-import { curriculumService } from '@/services';
+import { curriculumService, materialsService } from '@/services';
 import { loadMockState } from '@/services/mock/mockStore';
-import type { Lesson, ProgressReport, StudentProfile, TutorProfile } from '@/types/domain';
+import type {
+  LearningMaterial,
+  Lesson,
+  ProgressReport,
+  StudentProfile,
+  TutorProfile,
+} from '@/types/domain';
 
 interface StudentLessonPreview {
   lesson: Lesson;
@@ -34,6 +40,7 @@ export function StudentDashboardPage() {
   const [assignedTutor, setAssignedTutor] = useState<TutorProfile | null>(null);
   const [assignedSubject, setAssignedSubject] = useState('');
   const [upcomingLessons, setUpcomingLessons] = useState<StudentLessonPreview[]>([]);
+  const [materials, setMaterials] = useState<LearningMaterial[]>([]);
   const [latestReport, setLatestReport] = useState<ProgressReport | null>(null);
 
   useEffect(() => {
@@ -51,10 +58,11 @@ export function StudentDashboardPage() {
           return;
         }
 
-        const [curricula, grades, subjects] = await Promise.all([
+        const [curricula, grades, subjects, studentMaterials] = await Promise.all([
           curriculumService.getCurricula(false),
           curriculumService.getGradesByCurriculum(student.curriculumId),
           curriculumService.getSubjectsByCurriculum(student.curriculumId, false),
+          materialsService.getMaterialsForStudent(user.id),
         ]);
 
         const curr = curricula.find((c) => c.id === student.curriculumId);
@@ -95,6 +103,7 @@ export function StudentDashboardPage() {
             primaryBooking ? subjectMap.get(primaryBooking.subjectId) ?? 'Tutoring' : '',
           );
           setUpcomingLessons(scheduled);
+          setMaterials(studentMaterials);
           setLatestReport(reports[0] ?? null);
         }
       } finally {
@@ -244,7 +253,11 @@ export function StudentDashboardPage() {
               </div>
               <div>
                 <CardTitle>Shared Learning Materials</CardTitle>
-                <CardDescription>Worksheets, study notes &amp; past papers</CardDescription>
+                <CardDescription>
+                  {materials.length === 0
+                    ? 'Worksheets, study notes & past papers'
+                    : `${materials.length} shared item${materials.length === 1 ? '' : 's'} • ${materials.filter((m) => !m.completedByStudent).length} to do`}
+                </CardDescription>
               </div>
             </div>
             <Link to="/student/materials">
@@ -253,16 +266,35 @@ export function StudentDashboardPage() {
               </Button>
             </Link>
           </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="rounded-xl border border-dashed border-border-subtle bg-surface-canvas p-3.5 flex items-center gap-3">
-              <BookOpen className="h-4 w-4 text-brand-700 shrink-0" />
-              <div className="text-xs text-text-secondary">
-                <p className="font-semibold text-text-primary">
-                  IGCSE Kinematics Practice Set (Preview)
-                </p>
-                <p>Interactive material sharing &amp; supervised messages unlock in Phase 5.</p>
-              </div>
-            </div>
+          <CardContent className="space-y-2.5">
+            {materials.length === 0 ? (
+              <p className="text-sm text-text-secondary">
+                No worksheets or assignments shared yet. Your tutor can upload study sets directly
+                for you.
+              </p>
+            ) : (
+              materials.slice(0, 2).map((mat) => (
+                <div
+                  key={mat.id}
+                  className="rounded-xl border border-border-subtle bg-surface-canvas p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <BookOpen className="h-4 w-4 text-brand-700 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="font-semibold text-xs sm:text-sm text-text-primary truncate">
+                        {mat.title}
+                      </p>
+                      <p className="text-xs text-text-secondary truncate mt-0.5">
+                        {mat.resourceLabel}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant={mat.completedByStudent ? 'verified' : 'pending'} className="shrink-0">
+                    {mat.completedByStudent ? 'Completed' : 'To Do'}
+                  </Badge>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
 
