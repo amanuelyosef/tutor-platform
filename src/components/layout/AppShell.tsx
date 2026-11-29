@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, GraduationCap, LogOut, Menu, X } from 'lucide-react';
+import { GraduationCap, LogOut, Menu, X } from 'lucide-react';
+import { NotificationBell } from '@/components/layout/NotificationBell';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -22,7 +23,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
 
   if (!user) {
     return null;
@@ -174,31 +174,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0 relative">
-            <button
-              type="button"
-              onClick={() => setNotifOpen((prev) => !prev)}
-              aria-label="Notifications"
-              className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-subtle bg-surface-card text-text-secondary hover:bg-surface-canvas hover:text-text-primary cursor-pointer"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-700 px-1 text-[10px] font-bold text-white">
-                0
-              </span>
-            </button>
-
-            {notifOpen && (
-              <div className="absolute right-0 top-12 w-72 rounded-xl border border-border-subtle bg-surface-card p-3.5 shadow-lg z-40">
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-xs font-semibold text-text-primary">Notifications</p>
-                  <span className="text-[10px] font-semibold text-text-secondary bg-slate-100 px-1.5 py-0.5 rounded">
-                    Phase 5
-                  </span>
-                </div>
-                <p className="text-xs text-text-secondary leading-relaxed">
-                  You have 0 unread alerts. Live in-app, email, and SMS notification history unlocks in Phase 5.
-                </p>
-              </div>
-            )}
+            <NotificationBell />
 
             <div className="hidden sm:flex items-center gap-2 pl-1">
               <Avatar name={user.fullName} src={user.avatarUrl} role={user.role} size="sm" />

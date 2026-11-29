@@ -123,6 +123,18 @@ export const mockSafetyService: ISafetyService = {
       state.notifications.push(notif);
     }
 
+    state.auditLogs.push({
+      id: generateId('aud'),
+      actorUserId,
+      actorRole,
+      actorName: reporter?.fullName ?? actorRole,
+      action: 'SAFETY_REPORT_FILED',
+      targetType: 'SAFETY',
+      targetId: report.id,
+      summary: `[${report.severity}] Filed ${report.category.replace(/_/g, ' ')} safety report on booking ${booking.id}.`,
+      createdAt: nowIso,
+    });
+
     saveMockState(state);
     return { ...report };
   },
@@ -225,6 +237,18 @@ export const mockSafetyService: ISafetyService = {
       createdAt: nowIso,
     };
     state.notifications.push(notif);
+
+    state.auditLogs.push({
+      id: generateId('aud'),
+      actorUserId: adminUserId,
+      actorRole: 'ADMIN',
+      actorName: admin.fullName,
+      action: `SAFETY_${status}`,
+      targetType: 'SAFETY',
+      targetId: report.id,
+      summary: `Updated safety report ${report.id} to ${status}${trimmedNote ? `: ${trimmedNote}` : ''}`,
+      createdAt: nowIso,
+    });
 
     saveMockState(state);
     return { ...report };
