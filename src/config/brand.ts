@@ -1,0 +1,15 @@
+export const BRAND_CONFIG = {
+  shortName: 'BrightPath',
+  fullName: 'BrightPath Tutoring',
+  tagline: 'Verified Home & Online Tutoring for Every Milestone',
+  market: 'Ethiopia',
+  defaultCity: 'Addis Ababa',
+  timezone: 'Africa/Addis_Ababa' as const,
+  currencyCode: 'ETB',
+  currencyLabel: 'Birr',
+  phoneCountryCode: '+251',
+  phonePlaceholder: '911 234 567',
+  supportEmail: 'support@brightpath.demo.et',
+  safeguardingEmail: 'safeguarding@brightpath.demo.et',
+  storageKey: 'brightpath_proto_state_v1',
+} as const;
