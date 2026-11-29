@@ -1,4 +1,5 @@
 import type { MockDatabaseState } from '@/data/seedMockData';
+import { recalculateAllTutorScoresSync } from '@/lib/rankingEngine';
 import type {
   AddQualificationPayload,
   ITutorService,
@@ -171,6 +172,7 @@ export const mockTutorService: ITutorService = {
       userAccount.fullName = fullName;
     }
 
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return cloneTutorProfile(tutor);
   },
@@ -359,6 +361,7 @@ export const mockTutorService: ITutorService = {
       .filter((a) => a.tutorId !== tutor.id)
       .concat(nextSlots);
 
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return nextSlots
       .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startTime.localeCompare(b.startTime))
@@ -417,6 +420,20 @@ export const mockTutorService: ITutorService = {
     };
     state.notifications.push(notification);
 
+    const adminUser = state.users.find((u) => u.id === adminUserId);
+    state.auditLogs.push({
+      id: generateId('aud'),
+      actorUserId: adminUserId,
+      actorRole: 'ADMIN',
+      actorName: adminUser?.fullName ?? 'Platform Admin',
+      action: 'TUTOR_VERIFIED',
+      targetType: 'TUTOR',
+      targetId: tutor.id,
+      summary: `Verified ${tutor.fullName}'s credentials and enabled public discovery.`,
+      createdAt: nowIso,
+    });
+
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return cloneTutorProfile(tutor);
   },
@@ -452,6 +469,20 @@ export const mockTutorService: ITutorService = {
     };
     state.notifications.push(notification);
 
+    const adminUser = state.users.find((u) => u.id === adminUserId);
+    state.auditLogs.push({
+      id: generateId('aud'),
+      actorUserId: adminUserId,
+      actorRole: 'ADMIN',
+      actorName: adminUser?.fullName ?? 'Platform Admin',
+      action: 'TUTOR_REJECTED',
+      targetType: 'TUTOR',
+      targetId: tutor.id,
+      summary: `Rejected ${tutor.fullName}'s verification request: ${trimmedReason}`,
+      createdAt: nowIso,
+    });
+
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return cloneTutorProfile(tutor);
   },

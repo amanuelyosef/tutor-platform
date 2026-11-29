@@ -1,4 +1,5 @@
 import type { MockDatabaseState } from '@/data/seedMockData';
+import { recalculateAllTutorScoresSync } from '@/lib/rankingEngine';
 import type {
   CancelLessonPayload,
   CompleteLessonPayload,
@@ -525,6 +526,22 @@ export const mockBookingService: IBookingService = {
       );
     }
 
+    if (actorRole === 'ADMIN') {
+      const adminUser = state.users.find((u) => u.id === actorUserId);
+      state.auditLogs.push({
+        id: generateId('aud'),
+        actorUserId,
+        actorRole: 'ADMIN',
+        actorName: adminUser?.fullName ?? 'Platform Admin',
+        action: 'BOOKING_CANCELLED_BY_ADMIN',
+        targetType: 'BOOKING',
+        targetId: booking.id,
+        summary: `Admin cancelled booking ${booking.id}: ${trimmedReason}`,
+        createdAt: nowIso,
+      });
+    }
+
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return { ...booking };
   },
@@ -568,6 +585,22 @@ export const mockBookingService: IBookingService = {
       );
     }
 
+    if (actorRole === 'ADMIN') {
+      const adminUser = state.users.find((u) => u.id === actorUserId);
+      state.auditLogs.push({
+        id: generateId('aud'),
+        actorUserId,
+        actorRole: 'ADMIN',
+        actorName: adminUser?.fullName ?? 'Platform Admin',
+        action: 'BOOKING_COMPLETED_BY_ADMIN',
+        targetType: 'BOOKING',
+        targetId: booking.id,
+        summary: `Admin marked engagement ${booking.id} as COMPLETED.`,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return { ...booking };
   },
@@ -776,6 +809,7 @@ export const mockBookingService: IBookingService = {
       );
     }
 
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return {
       lesson: { ...lesson },
@@ -862,6 +896,7 @@ export const mockBookingService: IBookingService = {
       );
     }
 
+    recalculateAllTutorScoresSync(state);
     saveMockState(state);
     return {
       lesson: { ...lesson },
