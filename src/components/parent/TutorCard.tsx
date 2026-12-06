@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/Card';
 import { BRAND_CONFIG } from '@/config/brand';
+import { cn } from '@/lib/cn';
 import type { TutorDiscoveryItem } from '@/services/interfaces/tutorService';
 import type { Curriculum, Subject } from '@/types/domain';
 
@@ -20,9 +21,17 @@ export interface TutorCardProps {
   item: TutorDiscoveryItem;
   curriculumMap: Map<string, Curriculum>;
   subjectMap: Map<string, Subject>;
+  onSelectTutor?: (item: TutorDiscoveryItem) => void;
+  actionLabel?: string;
 }
 
-export function TutorCard({ item, curriculumMap, subjectMap }: TutorCardProps) {
+export function TutorCard({
+  item,
+  curriculumMap,
+  subjectMap,
+  onSelectTutor,
+  actionLabel = 'View Full Profile',
+}: TutorCardProps) {
   const { tutor, score, matchReasons } = item;
 
   const deliveryLabel =
@@ -35,7 +44,21 @@ export function TutorCard({ item, curriculumMap, subjectMap }: TutorCardProps) {
   const uniqueSubjectIds = Array.from(new Set(tutor.subjectIds));
 
   return (
-    <Card className="flex flex-col justify-between h-full hover:border-brand-700/35 transition-colors">
+    <Card
+      onClick={
+        onSelectTutor
+          ? (e) => {
+              if (window.getSelection()?.toString()) return;
+              if ((e.target as HTMLElement).closest('a, button')) return;
+              onSelectTutor(item);
+            }
+          : undefined
+      }
+      className={cn(
+        'flex flex-col justify-between h-full hover:border-brand-700/35 transition-colors',
+        onSelectTutor && 'cursor-pointer hover:shadow-sm',
+      )}
+    >
       <div>
         <CardHeader className="items-start gap-3 mb-3">
           <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -152,11 +175,22 @@ export function TutorCard({ item, curriculumMap, subjectMap }: TutorCardProps) {
           </p>
         </div>
 
-        <Link to={`/parent/tutors/${tutor.id}`}>
-          <Button size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-            View Full Profile
+        {onSelectTutor ? (
+          <Button
+            type="button"
+            size="sm"
+            rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
+            onClick={() => onSelectTutor(item)}
+          >
+            {actionLabel}
           </Button>
-        </Link>
+        ) : (
+          <Link to={`/parent/tutors/${tutor.id}`}>
+            <Button size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
+              {actionLabel}
+            </Button>
+          </Link>
+        )}
       </CardFooter>
     </Card>
   );

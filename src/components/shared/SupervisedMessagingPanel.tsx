@@ -14,8 +14,10 @@ import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
 import { formatEatDateTime } from '@/lib/dateUtils';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { loadTaxonomyMaps, type TaxonomyMaps } from '@/lib/taxonomyLookup';
 import { messagingService } from '@/services';
+import { subscribeToBookingMessages } from '@/services/firebase/firebaseMessagingService';
 import type { MessageThreadSummary } from '@/services/interfaces/messagingService';
 import type { ChatMessage } from '@/types/domain';
 import type { UserRole } from '@/types/rbac';
@@ -113,7 +115,11 @@ export function SupervisedMessagingPanel({ className }: SupervisedMessagingPanel
 
   useEffect(() => {
     loadMessages();
-  }, [loadMessages, dataVersion]);
+    if (DATA_PROVIDER === 'firebase' && user && selectedBookingId) {
+      return subscribeToBookingMessages(selectedBookingId, user.id, user.role, setMessages);
+    }
+    return undefined;
+  }, [loadMessages, dataVersion, user, selectedBookingId]);
 
   useEffect(() => {
     const container = messagesScrollRef.current;

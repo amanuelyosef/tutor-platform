@@ -1,12 +1,31 @@
 import type { MockDatabaseState } from '@/data/seedMockData';
 import type {
+  AttendanceRecord,
+  Booking,
+  Lesson,
   ParentFeedback,
+  ProgressReport,
+  Qualification,
   SystemConfig,
+  TutorAvailabilitySlot,
   TutorProfile,
   TutorScore,
 } from '@/types/domain';
 
 export type RankingWeights = SystemConfig['rankingWeights'];
+
+export interface SingleTutorScoreInputs {
+  tutor: Omit<TutorProfile, 'privateContact'>;
+  feedback: ParentFeedback[];
+  bookings: Booking[];
+  lessons: Lesson[];
+  attendance: AttendanceRecord[];
+  progressReports: ProgressReport[];
+  qualifications: Qualification[];
+  availability: TutorAvailabilitySlot[];
+  weights: RankingWeights;
+  nowIso?: string;
+}
 
 interface HistoricalTutorPrior {
   historicalReviewsCount: number;
@@ -90,18 +109,12 @@ export function computeCompositeScore(
   return round1(weighted / weightSum);
 }
 
-function computeTutorScoreSingle(
-  state: MockDatabaseState,
-  tutor: TutorProfile,
+export function computeBayesianRatingComponent(
+  tutorId: string,
+  visibleReviews: ParentFeedback[],
   weights: RankingWeights,
-  nowIso: string,
-): TutorScore {
-  const prior = HISTORICAL_TUTOR_PRIORS[tutor.id];
-
-  // 1. Bayesian Rating (0-100) from non-hidden verified reviews + historical prior
-  const visibleReviews = state.feedback.filter(
-    (f) => f.tutorId === tutor.id && !f.isHiddenByAdmin,
-  );
+): { bayesianRating: number; verifiedReviewsCount: number } {
+  const prior = HISTORICAL_TUTOR_PRIORS[tutorId];
   const liveReviewsCount = visibleReviews.length;
   const liveReviewsSum = visibleReviews.reduce(
     (acc, item) => acc + getFeedbackAverageRating(item.ratings),
@@ -120,14 +133,32 @@ function computeTutorScoreSingle(
     const denom = v + m;
     bayesianStars = denom > 0 ? (v / denom) * R + (m / denom) * C : R;
   }
-  const bayesianRating = round1(clamp((bayesianStars / 5) * 100, 0, 100));
+  return {
+    bayesianRating: round1(clamp((bayesianStars / 5) * 100, 0, 100)),
+    verifiedReviewsCount: v,
+  };
+}
+
+export function computeTutorScoreFromInputs(inputs: SingleTutorScoreInputs): TutorScore {
+  const { tutor, weights } = inputs;
+  const nowIso = inputs.nowIso ?? new Date().toISOString();
+  const prior = HISTORICAL_TUTOR_PRIORS[tutor.id];
+
+  // 1. Bayesian Rating (0-100) from non-hidden verified reviews + historical prior
+  const visibleReviews = inputs.feedback.filter(
+    (f) => f.tutorId === tutor.id && !f.isHiddenByAdmin,
+  );
+  const { bayesianRating, verifiedReviewsCount: v } = computeBayesianRatingComponent(
+    tutor.id,
+    visibleReviews,
+    weights,
+  );
 
   // 2. Completion Reliability (0-100)
-  const tutorBookings = state.bookings.filter((b) => b.tutorId === tutor.id);
+  const tutorBookings = inputs.bookings.filter((b) => b.tutorId === tutor.id);
   const tutorBookingIds = new Set(tutorBookings.map((b) => b.id));
-  const tutorLessons = state.lessons.filter((l) => tutorBookingIds.has(l.bookingId));
+  const tutorLessons = inputs.lessons.filter((l) => tutorBookingIds.has(l.bookingId));
 
-  // Count completed lessons per booking (supports historical completed bookings without individual Lesson rows)
   let liveCompleted = 0;
   for (const booking of tutorBookings) {
     const completedRowsForBooking = tutorLessons.filter(
@@ -137,7 +168,7 @@ function computeTutorScoreSingle(
   }
   const totalCompletedLessons = liveCompleted + (prior?.historicalCompletedLessons ?? 0);
 
-  const attendanceByLessonId = new Map(state.attendance.map((a) => [a.lessonId, a]));
+  const attendanceByLessonId = new Map(inputs.attendance.map((a) => [a.lessonId, a]));
   let tutorCancelled = 0;
   let lateCancellationsPenalty = 0;
   for (const lesson of tutorLessons) {
@@ -182,8 +213,8 @@ function computeTutorScoreSingle(
         );
 
   // 4. Baseline-Adjusted Student Progress Delta (0-100, FR-044)
-  const reportsByBooking = new Map<string, typeof state.progressReports>();
-  for (const report of state.progressReports) {
+  const reportsByBooking = new Map<string, ProgressReport[]>();
+  for (const report of inputs.progressReports) {
     if (report.tutorId !== tutor.id) continue;
     const list = reportsByBooking.get(report.bookingId) ?? [];
     list.push(report);
@@ -212,23 +243,23 @@ function computeTutorScoreSingle(
       : round1(pairScores.reduce((sum, s) => sum + s, 0) / pairScores.length);
 
   // 5. Profile & Teaching Consistency (0-100)
-  const tutorQuals = state.qualifications.filter((q) => q.tutorId === tutor.id);
+  const tutorQuals = inputs.qualifications.filter((q) => q.tutorId === tutor.id);
   const hasVerifiedQual = tutorQuals.some((q) => Boolean(q.verifiedBy || q.verifiedAt));
   const qualPoints = hasVerifiedQual ? 30 : tutorQuals.length > 0 ? 15 : 0;
 
   const hasBio = tutor.bio.trim().length >= 25;
   const hasAreas = tutor.deliveryMode === 'ONLINE' || tutor.serviceAreas.length > 0;
-  const hasAvailability = state.tutorAvailability.some((a) => a.tutorId === tutor.id);
+  const hasAvailability = inputs.availability.some((a) => a.tutorId === tutor.id);
   const profilePoints = (hasBio ? 10 : 0) + (hasAreas ? 10 : 0) + (hasAvailability ? 10 : 0);
 
   const activeBookings = tutorBookings.filter((b) => b.status === 'ACTIVE');
   let reportingPoints = 25;
   if (activeBookings.length > 0) {
     const activeWithReports = activeBookings.filter((b) =>
-      state.progressReports.some((r) => r.bookingId === b.id),
+      inputs.progressReports.some((r) => r.bookingId === b.id),
     ).length;
     reportingPoints = Math.round(40 * (activeWithReports / activeBookings.length));
-  } else if (state.progressReports.some((r) => r.tutorId === tutor.id)) {
+  } else if (inputs.progressReports.some((r) => r.tutorId === tutor.id)) {
     reportingPoints = 35;
   }
   const profileConsistency = round1(clamp(qualPoints + profilePoints + reportingPoints, 0, 100));
@@ -252,21 +283,16 @@ function computeTutorScoreSingle(
   };
 }
 
-/**
- * Synchronously recalculates all VERIFIED tutors' anti-gaming Bayesian scores
- * and mutates `state.tutorScores` in sorted rank order.
- */
-export function recalculateAllTutorScoresSync(state: MockDatabaseState): TutorScore[] {
-  const nowIso = new Date().toISOString();
-  const weights = state.systemConfig.rankingWeights;
-  const verifiedTutors = state.tutors.filter((t) => t.verificationStatus === 'VERIFIED');
-  const tutorNameById = new Map(verifiedTutors.map((t) => [t.id, t.fullName]));
+export function sortAndRankTutorScores(
+  scores: TutorScore[],
+  tutorNameById: Map<string, string>,
+): TutorScore[] {
+  const sorted = scores.map((s) => ({
+    ...s,
+    componentScores: { ...s.componentScores },
+  }));
 
-  const computed = verifiedTutors.map((tutor) =>
-    computeTutorScoreSingle(state, tutor, weights, nowIso),
-  );
-
-  computed.sort((a, b) => {
+  sorted.sort((a, b) => {
     if (b.overallScore !== a.overallScore) {
       return b.overallScore - a.overallScore;
     }
@@ -281,11 +307,38 @@ export function recalculateAllTutorScoresSync(state: MockDatabaseState): TutorSc
     return nameA.localeCompare(nameB);
   });
 
-  const ranked = computed.map((item, idx) => ({
+  return sorted.map((item, idx) => ({
     ...item,
     rankPosition: idx + 1,
   }));
+}
 
+/**
+ * Synchronously recalculates all VERIFIED tutors' anti-gaming Bayesian scores
+ * and mutates `state.tutorScores` in sorted rank order.
+ */
+export function recalculateAllTutorScoresSync(state: MockDatabaseState): TutorScore[] {
+  const nowIso = new Date().toISOString();
+  const weights = state.systemConfig.rankingWeights;
+  const verifiedTutors = state.tutors.filter((t) => t.verificationStatus === 'VERIFIED');
+  const tutorNameById = new Map(verifiedTutors.map((t) => [t.id, t.fullName]));
+
+  const computed = verifiedTutors.map((tutor) =>
+    computeTutorScoreFromInputs({
+      tutor,
+      feedback: state.feedback,
+      bookings: state.bookings,
+      lessons: state.lessons,
+      attendance: state.attendance,
+      progressReports: state.progressReports,
+      qualifications: state.qualifications,
+      availability: state.tutorAvailability,
+      weights,
+      nowIso,
+    }),
+  );
+
+  const ranked = sortAndRankTutorScores(computed, tutorNameById);
   state.tutorScores = ranked;
   return ranked.map((s) => ({ ...s, componentScores: { ...s.componentScores } }));
 }

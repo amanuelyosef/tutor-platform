@@ -1,4 +1,22 @@
 import { DATA_PROVIDER } from '@/lib/firebase';
+import {
+  firebaseAuditService,
+  firebasePaymentProvider,
+  firebaseVideoRoomProvider,
+} from './firebase/firebaseAdapters';
+import { firebaseAuthService } from './firebase/firebaseAuthService';
+import { firebaseBookingService } from './firebase/firebaseBookingService';
+import { firebaseConfigService } from './firebase/firebaseConfigService';
+import { firebaseCurriculumService } from './firebase/firebaseCurriculumService';
+import { firebaseFeedbackService } from './firebase/firebaseFeedbackService';
+import { firebaseMaterialsService } from './firebase/firebaseMaterialsService';
+import { firebaseMessagingService } from './firebase/firebaseMessagingService';
+import { firebaseNotificationService } from './firebase/firebaseNotificationService';
+import { firebaseProgressService } from './firebase/firebaseProgressService';
+import { firebaseRankingService } from './firebase/firebaseRankingService';
+import { firebaseSafetyService } from './firebase/firebaseSafetyService';
+import { firebaseStudentService } from './firebase/firebaseStudentService';
+import { firebaseTutorService } from './firebase/firebaseTutorService';
 import type {
   IAuditService,
   IPaymentProvider,
@@ -37,53 +55,53 @@ import { mockStudentService } from './mock/mockStudentService';
 import { mockTutorService } from './mock/mockTutorService';
 
 /**
- * Service registry selecting mock implementations in prototype mode.
- * Future Phase 6 Firebase adapters plug in cleanly behind these interfaces.
+ * Service registry selecting either live Firebase adapters (Stage 6A) or
+ * localStorage mock implementations behind VITE_DATA_PROVIDER.
  */
 export const authService: IAuthService =
-  DATA_PROVIDER === 'mock' ? mockAuthService : mockAuthService;
+  DATA_PROVIDER === 'firebase' ? firebaseAuthService : mockAuthService;
 
 export const curriculumService: ICurriculumService =
-  DATA_PROVIDER === 'mock' ? mockCurriculumService : mockCurriculumService;
+  DATA_PROVIDER === 'firebase' ? firebaseCurriculumService : mockCurriculumService;
 
 export const configService: ISystemConfigService =
-  DATA_PROVIDER === 'mock' ? mockConfigService : mockConfigService;
+  DATA_PROVIDER === 'firebase' ? firebaseConfigService : mockConfigService;
 
 export const studentService: IStudentService =
-  DATA_PROVIDER === 'mock' ? mockStudentService : mockStudentService;
+  DATA_PROVIDER === 'firebase' ? firebaseStudentService : mockStudentService;
 
 export const tutorService: ITutorService =
-  DATA_PROVIDER === 'mock' ? mockTutorService : mockTutorService;
+  DATA_PROVIDER === 'firebase' ? firebaseTutorService : mockTutorService;
 
 export const bookingService: IBookingService =
-  DATA_PROVIDER === 'mock' ? mockBookingService : mockBookingService;
+  DATA_PROVIDER === 'firebase' ? firebaseBookingService : mockBookingService;
 
 export const safetyService: ISafetyService =
-  DATA_PROVIDER === 'mock' ? mockSafetyService : mockSafetyService;
+  DATA_PROVIDER === 'firebase' ? firebaseSafetyService : mockSafetyService;
 
 export const progressService: IProgressService =
-  DATA_PROVIDER === 'mock' ? mockProgressService : mockProgressService;
+  DATA_PROVIDER === 'firebase' ? firebaseProgressService : mockProgressService;
 
 export const feedbackService: IFeedbackService =
-  DATA_PROVIDER === 'mock' ? mockFeedbackService : mockFeedbackService;
+  DATA_PROVIDER === 'firebase' ? firebaseFeedbackService : mockFeedbackService;
 
 export const rankingService: IRankingService =
-  DATA_PROVIDER === 'mock' ? mockRankingService : mockRankingService;
+  DATA_PROVIDER === 'firebase' ? firebaseRankingService : mockRankingService;
 
 export const notificationService: INotificationService =
-  DATA_PROVIDER === 'mock' ? mockNotificationService : mockNotificationService;
+  DATA_PROVIDER === 'firebase' ? firebaseNotificationService : mockNotificationService;
 
 export const messagingService: IMessagingService =
-  DATA_PROVIDER === 'mock' ? mockMessagingService : mockMessagingService;
+  DATA_PROVIDER === 'firebase' ? firebaseMessagingService : mockMessagingService;
 
 export const materialsService: IMaterialsService =
-  DATA_PROVIDER === 'mock' ? mockMaterialsService : mockMaterialsService;
+  DATA_PROVIDER === 'firebase' ? firebaseMaterialsService : mockMaterialsService;
 
 export const paymentProvider: IPaymentProvider =
-  DATA_PROVIDER === 'mock' ? mockPaymentProvider : mockPaymentProvider;
+  DATA_PROVIDER === 'firebase' ? firebasePaymentProvider : mockPaymentProvider;
 
 export const videoRoomProvider: IVideoRoomProvider =
-  DATA_PROVIDER === 'mock' ? mockVideoRoomProvider : mockVideoRoomProvider;
+  DATA_PROVIDER === 'firebase' ? firebaseVideoRoomProvider : mockVideoRoomProvider;
 
 export const auditService: IAuditService =
-  DATA_PROVIDER === 'mock' ? mockAuditService : mockAuditService;
+  DATA_PROVIDER === 'firebase' ? firebaseAuditService : mockAuditService;

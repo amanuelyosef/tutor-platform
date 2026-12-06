@@ -10,7 +10,12 @@ import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
 import { DEMO_PASSWORD, DEMO_PERSONAS } from '@/data/seedMockData';
 import { cn } from '@/lib/cn';
-import { ROLE_HOME_PATH, type UserRole } from '@/types/rbac';
+import { DATA_PROVIDER } from '@/lib/firebase';
+import {
+  resolvePostAuthDestination,
+  type AuthRedirectState,
+  type UserRole,
+} from '@/types/rbac';
 
 const roleBadgeVariant: Record<UserRole, 'parent' | 'tutor' | 'student' | 'admin'> = {
   PARENT: 'parent',
@@ -19,18 +24,13 @@ const roleBadgeVariant: Record<UserRole, 'parent' | 'tutor' | 'student' | 'admin
   ADMIN: 'admin',
 };
 
-const rolePortalPrefix: Record<UserRole, string> = {
-  PARENT: '/parent/',
-  TUTOR: '/tutor/',
-  STUDENT: '/student/',
-  ADMIN: '/admin/',
-};
-
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const fromPath = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  const redirectState = (location.state as AuthRedirectState | null) ?? null;
+  const fromPath = redirectState?.from?.pathname;
+  const selectedTutorName = redirectState?.selectedTutorName;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,20 +39,13 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [demoOpen, setDemoOpen] = useState(true);
 
-  function resolveDestination(role: UserRole): string {
-    if (fromPath && fromPath.startsWith(rolePortalPrefix[role])) {
-      return fromPath;
-    }
-    return ROLE_HOME_PATH[role];
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
       const signedInUser = await login(email, password);
-      navigate(resolveDestination(signedInUser.role), { replace: true });
+      navigate(resolvePostAuthDestination(signedInUser.role, fromPath), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     } finally {
@@ -67,7 +60,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const signedInUser = await login(demoEmail, demoPassword);
-      navigate(ROLE_HOME_PATH[signedInUser.role], { replace: true });
+      navigate(resolvePostAuthDestination(signedInUser.role, fromPath), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in to demo account.');
     } finally {
@@ -101,6 +94,13 @@ export function LoginPage() {
               Access your Parent, Tutor, Student, or Admin portal.
             </p>
           </div>
+
+          {selectedTutorName && (
+            <Alert variant="info" className="mb-5">
+              Sign in with a Parent account to view <strong>{selectedTutorName}</strong>&apos;s
+              full profile and request a tutoring session.
+            </Alert>
+          )}
 
           {error && (
             <Alert variant="danger" className="mb-5">
@@ -140,7 +140,11 @@ export function LoginPage() {
             />
 
             <div className="flex items-center justify-between text-xs">
-              <span className="text-text-secondary">Demo password: {DEMO_PASSWORD}</span>
+              {DATA_PROVIDER === 'mock' ? (
+                <span className="text-text-secondary">Demo password: {DEMO_PASSWORD}</span>
+              ) : (
+                <span className="text-text-secondary">Secured with Firebase Auth</span>
+              )}
               <Link
                 to="/forgot-password"
                 className="font-semibold text-brand-700 hover:text-brand-600"
@@ -162,64 +166,70 @@ export function LoginPage() {
 
           <p className="mt-5 text-center text-sm text-text-secondary">
             New to {BRAND_CONFIG.shortName}?{' '}
-            <Link to="/register" className="font-semibold text-brand-700 hover:text-brand-600">
+            <Link
+              to={fromPath?.startsWith('/parent/') ? '/register?role=PARENT' : '/register'}
+              state={location.state}
+              className="font-semibold text-brand-700 hover:text-brand-600"
+            >
               Create an account
             </Link>
           </p>
         </Card>
 
-        {/* Quick Demo Sign-In Collapsible Box */}
-        <Card padding="none" className="overflow-hidden border-brand-700/20">
-          <button
-            type="button"
-            onClick={() => setDemoOpen((prev) => !prev)}
-            aria-expanded={demoOpen}
-            className="w-full flex items-center justify-between px-4 py-3.5 bg-brand-50 text-left cursor-pointer"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-brand-700 shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-brand-900">Quick Demo Sign-In</p>
-                <p className="text-xs text-text-secondary">
-                  One-click login across all 5 seeded personas (password: {DEMO_PASSWORD})
-                </p>
+        {/* Quick Demo Sign-In Collapsible Box (Mock mode only) */}
+        {DATA_PROVIDER === 'mock' && (
+          <Card padding="none" className="overflow-hidden border-brand-700/20">
+            <button
+              type="button"
+              onClick={() => setDemoOpen((prev) => !prev)}
+              aria-expanded={demoOpen}
+              className="w-full flex items-center justify-between px-4 py-3.5 bg-brand-50 text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-brand-700 shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold text-brand-900">Quick Demo Sign-In</p>
+                  <p className="text-xs text-text-secondary">
+                    One-click login across all 5 seeded personas (password: {DEMO_PASSWORD})
+                  </p>
+                </div>
               </div>
-            </div>
-            <ChevronDown
-              className={cn(
-                'h-4 w-4 text-brand-700 transition-transform shrink-0',
-                demoOpen && 'rotate-180',
-              )}
-            />
-          </button>
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 text-brand-700 transition-transform shrink-0',
+                  demoOpen && 'rotate-180',
+                )}
+              />
+            </button>
 
-          {demoOpen && (
-            <div className="p-3 space-y-2 bg-surface-card border-t border-border-subtle">
-              {DEMO_PERSONAS.map((persona) => (
-                <button
-                  key={persona.userId}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => handleQuickDemoSignIn(persona.email, persona.password)}
-                  className="w-full rounded-xl border border-border-subtle px-3 py-2.5 text-left hover:bg-surface-canvas hover:border-brand-700/30 transition-colors flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-semibold text-text-primary">
-                        {persona.label}
-                      </span>
-                      <Badge variant={roleBadgeVariant[persona.role]}>{persona.badgeText}</Badge>
+            {demoOpen && (
+              <div className="p-3 space-y-2 bg-surface-card border-t border-border-subtle">
+                {DEMO_PERSONAS.map((persona) => (
+                  <button
+                    key={persona.userId}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleQuickDemoSignIn(persona.email, persona.password)}
+                    className="w-full rounded-xl border border-border-subtle px-3 py-2.5 text-left hover:bg-surface-canvas hover:border-brand-700/30 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-text-primary">
+                          {persona.label}
+                        </span>
+                        <Badge variant={roleBadgeVariant[persona.role]}>{persona.badgeText}</Badge>
+                      </div>
+                      <p className="text-xs text-text-secondary mt-0.5 truncate">
+                        {persona.email} • {persona.sublabel}
+                      </p>
                     </div>
-                    <p className="text-xs text-text-secondary mt-0.5 truncate">
-                      {persona.email} • {persona.sublabel}
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-brand-700 shrink-0">Sign In →</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </Card>
+                    <span className="text-xs font-semibold text-brand-700 shrink-0">Sign In →</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
+        )}
       </div>
     </div>
   );

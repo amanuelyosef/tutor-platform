@@ -16,8 +16,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
-import { curriculumService, safetyService } from '@/services';
-import { loadMockState } from '@/services/mock/mockStore';
+import { curriculumService, safetyService, tutorService } from '@/services';
+import { getAdminDirectorySummary } from '@/services/portalQueries';
 import type { Curriculum, Qualification, TutorProfile } from '@/types/domain';
 
 interface TaxonomyRow {
@@ -44,22 +44,25 @@ export function AdminDashboardPage() {
     async function hydrateAdmin() {
       setLoading(true);
       try {
-        const state = loadMockState();
-        const pending = state.tutors
-          .filter((t) => t.verificationStatus === 'PENDING')
-          .map((tutor) => ({
-            tutor,
-            qualification: state.qualifications.find((q) => q.tutorId === tutor.id),
+        const [allTutorBundles, directorySummary, activeCurricula, safetyAlertCount] =
+          await Promise.all([
+            tutorService.getTutorsForAdmin('ALL'),
+            getAdminDirectorySummary(),
+            curriculumService.getCurricula(true),
+            user ? safetyService.getOpenAlertCountForUser(user.id, user.role) : Promise.resolve(0),
+          ]);
+
+        const pending = allTutorBundles
+          .filter((b) => b.tutor.verificationStatus === 'PENDING')
+          .map((b) => ({
+            tutor: b.tutor,
+            qualification: b.qualifications[0],
           }));
 
-        const verifiedCount = state.tutors.filter(
-          (t) => t.verificationStatus === 'VERIFIED',
+        const verifiedCount = allTutorBundles.filter(
+          (b) => b.tutor.verificationStatus === 'VERIFIED',
         ).length;
 
-        const [activeCurricula, safetyAlertCount] = await Promise.all([
-          curriculumService.getCurricula(true),
-          user ? safetyService.getOpenAlertCountForUser(user.id, user.role) : Promise.resolve(0),
-        ]);
         const rows = await Promise.all(
           activeCurricula.map(async (curriculum) => {
             const [grades, subjects] = await Promise.all([
@@ -77,8 +80,8 @@ export function AdminDashboardPage() {
         if (active) {
           setPendingTutors(pending);
           setVerifiedTutorCount(verifiedCount);
-          setParentCount(state.parents.length);
-          setStudentCount(state.students.length);
+          setParentCount(directorySummary.parentCount);
+          setStudentCount(directorySummary.studentCount);
           setOpenSafetyReports(safetyAlertCount);
           setTaxonomyRows(rows);
         }

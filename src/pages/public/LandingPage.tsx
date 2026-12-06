@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { BRAND_CONFIG } from '@/config/brand';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
 import { curriculumService } from '@/services';
 import type { Curriculum, GradeLevel, Subject } from '@/types/domain';
@@ -65,6 +66,7 @@ const TRUST_PILLARS = [
 ];
 
 export function LandingPage() {
+  const { user } = useAuth();
   const [catalog, setCatalog] = useState<CurriculumCatalogEntry[]>([]);
   const [activeCurriculumId, setActiveCurriculumId] = useState<string>('');
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -133,7 +135,7 @@ export function LandingPage() {
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
-                  <Link to="/register?role=PARENT">
+                  <Link to={user?.role === 'PARENT' ? '/parent/discover' : '/tutors'}>
                     <Button
                       size="lg"
                       fullWidth

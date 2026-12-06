@@ -20,8 +20,8 @@ import { SkeletonCard } from '@/components/ui/Skeleton';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
-import { curriculumService, safetyService } from '@/services';
-import { loadMockState } from '@/services/mock/mockStore';
+import { bookingService, curriculumService, safetyService, studentService } from '@/services';
+import { getParentProfileForUser } from '@/services/portalQueries';
 import type {
   Booking,
   Curriculum,
@@ -30,7 +30,6 @@ import type {
   ParentProfile,
   StudentProfile,
   Subject,
-  TutorProfile,
 } from '@/types/domain';
 
 interface ResolvedChildCard {
@@ -63,16 +62,15 @@ export function ParentDashboardPage() {
       if (!user) return;
       setLoading(true);
       try {
-        const state = loadMockState();
-        const profile = state.parents.find((p) => p.userId === user.id) ?? null;
-        const myStudents = profile
-          ? state.students.filter((s) => s.parentId === profile.id)
-          : [];
-
-        const [curricula, alertCount] = await Promise.all([
+        const [profile, studentItems, parentBookings, curricula, alertCount] = await Promise.all([
+          getParentProfileForUser(user.id),
+          studentService.getStudentsByParentUserId(user.id).catch(() => []),
+          bookingService.getBookingsForParent(user.id).catch(() => []),
           curriculumService.getCurricula(false),
           safetyService.getOpenAlertCountForUser(user.id, user.role),
         ]);
+
+        const myStudents = studentItems.map((item) => item.student);
         const curriculumMap = new Map<string, Curriculum>(
           curricula.map((c) => [c.id, c]),
         );
@@ -80,7 +78,7 @@ export function ParentDashboardPage() {
         const uniqueCurriculumIds = Array.from(
           new Set([
             ...myStudents.map((s) => s.curriculumId),
-            ...state.bookings.map((b) => b.curriculumId),
+            ...parentBookings.map((b) => b.booking.curriculumId),
           ]),
         );
 
@@ -108,26 +106,19 @@ export function ParentDashboardPage() {
           })),
         }));
 
-        const myBookings = profile
-          ? state.bookings.filter((b) => b.parentId === profile.id)
-          : [];
-        const bookingById = new Map<string, Booking>(myBookings.map((b) => [b.id, b]));
-        const studentById = new Map<string, StudentProfile>(myStudents.map((s) => [s.id, s]));
-        const tutorById = new Map<string, TutorProfile>(state.tutors.map((t) => [t.id, t]));
-
-        const scheduledLessons: UpcomingLessonPreview[] = state.lessons
-          .filter((l) => l.status === 'SCHEDULED' && bookingById.has(l.bookingId))
-          .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
-          .map((lesson) => {
-            const booking = bookingById.get(lesson.bookingId)!;
-            return {
-              lesson,
-              studentName: studentById.get(booking.studentId)?.fullName ?? 'Student',
-              tutorName: tutorById.get(booking.tutorId)?.fullName ?? 'Assigned Tutor',
-              subjectName: subjectMap.get(booking.subjectId)?.name ?? 'Subject',
-              deliveryMode: booking.deliveryMode,
-            };
-          });
+        const scheduledLessons: UpcomingLessonPreview[] = parentBookings
+          .flatMap((item) =>
+            item.lessons
+              .filter((l) => l.lesson.status === 'SCHEDULED')
+              .map((l) => ({
+                lesson: l.lesson,
+                studentName: item.student.fullName,
+                tutorName: item.tutor.fullName,
+                subjectName: subjectMap.get(item.booking.subjectId)?.name ?? 'Subject',
+                deliveryMode: item.booking.deliveryMode,
+              })),
+          )
+          .sort((a, b) => a.lesson.scheduledStart.localeCompare(b.lesson.scheduledStart));
 
         if (active) {
           setParentProfile(profile);

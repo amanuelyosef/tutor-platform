@@ -3,7 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, ChevronRight } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { notificationService } from '@/services';
+import { subscribeToUserNotifications } from '@/services/firebase/firebaseNotificationService';
 import { resolveNotificationRoute } from '@/services/interfaces/notificationService';
 import type { AppNotification } from '@/types/domain';
 import type { UserRole } from '@/types/rbac';
@@ -59,8 +61,12 @@ export function NotificationBell() {
   }, [user]);
 
   useEffect(() => {
+    if (DATA_PROVIDER === 'firebase' && user) {
+      return subscribeToUserNotifications(user.id, setNotifications);
+    }
     loadNotifications();
-  }, [loadNotifications, dataVersion]);
+    return undefined;
+  }, [loadNotifications, dataVersion, user]);
 
   useEffect(() => {
     setOpen(false);

@@ -41,6 +41,25 @@ export const ROLE_HOME_PATH: Record<UserRole, string> = {
   ADMIN: '/admin/dashboard',
 };
 
+export const ROLE_PORTAL_PREFIX: Record<UserRole, string> = {
+  PARENT: '/parent/',
+  STUDENT: '/student/',
+  TUTOR: '/tutor/',
+  ADMIN: '/admin/',
+};
+
+export interface AuthRedirectState {
+  from?: { pathname?: string };
+  selectedTutorName?: string;
+}
+
+export function resolvePostAuthDestination(role: UserRole, fromPath?: string): string {
+  if (fromPath && fromPath.startsWith(ROLE_PORTAL_PREFIX[role])) {
+    return fromPath;
+  }
+  return ROLE_HOME_PATH[role];
+}
+
 export interface RoleMetadata {
   role: UserRole;
   label: string;

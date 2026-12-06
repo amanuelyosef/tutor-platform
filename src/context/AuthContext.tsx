@@ -7,7 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { authService } from '@/services';
+import { subscribeToFirebaseAuth } from '@/services/firebase/firebaseAuthService';
 import type { RegisterPayload } from '@/services/interfaces/authService';
 import { resetMockState } from '@/services/mock/mockStore';
 import type { User } from '@/types/domain';
@@ -48,6 +50,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+
+    if (DATA_PROVIDER === 'firebase') {
+      const unsubscribe = subscribeToFirebaseAuth((current) => {
+        if (active) {
+          setUser(current);
+          setIsLoading(false);
+        }
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
 
     authService
       .getCurrentUser()
@@ -96,6 +111,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(async () => {
+    if (DATA_PROVIDER === 'firebase') {
+      return user;
+    }
     const previousUserId = user?.id;
     const freshState = resetMockState();
     setDataVersion((v) => v + 1);
@@ -108,7 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     setUser(null);
     return null;
-  }, [user?.id]);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

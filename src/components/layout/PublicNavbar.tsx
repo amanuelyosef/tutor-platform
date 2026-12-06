@@ -1,14 +1,19 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { GraduationCap, Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
+import { cn } from '@/lib/cn';
 import { ROLE_HOME_PATH } from '@/types/rbac';
 
 export function PublicNavbar() {
   const { user } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const findTutorsPath = user?.role === 'PARENT' ? '/parent/discover' : '/tutors';
+  const isFindTutorsActive = location.pathname === '/tutors';
 
   return (
     <header className="sticky top-0 z-40 border-b border-border-subtle bg-surface-card/95 backdrop-blur">
@@ -28,6 +33,15 @@ export function PublicNavbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-text-secondary">
+          <Link
+            to={findTutorsPath}
+            className={cn(
+              'hover:text-brand-700 transition-colors',
+              isFindTutorsActive && 'text-brand-700 font-semibold',
+            )}
+          >
+            Find Tutors
+          </Link>
           <a href="/#how-it-works" className="hover:text-brand-700 transition-colors">
             How It Works
           </a>
@@ -72,6 +86,16 @@ export function PublicNavbar() {
       {mobileOpen && (
         <div className="sm:hidden border-t border-border-subtle bg-surface-card px-4 py-4 space-y-3">
           <div className="flex flex-col gap-2 text-sm font-medium text-text-secondary">
+            <Link
+              to={findTutorsPath}
+              onClick={() => setMobileOpen(false)}
+              className={cn(
+                'py-1.5 hover:text-brand-700',
+                isFindTutorsActive && 'text-brand-700 font-semibold',
+              )}
+            >
+              Find Tutors
+            </Link>
             <a
               href="/#how-it-works"
               onClick={() => setMobileOpen(false)}

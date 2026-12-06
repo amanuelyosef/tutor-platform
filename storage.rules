@@ -1,0 +1,55 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('role' in request.auth.token && request.auth.token.role == 'ADMIN')
+        || (
+          firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+          && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'ADMIN'
+        )
+      );
+    }
+
+    // Tutor KYC academic certificates: strictly private to owning tutor & Admin.
+    // Parents and students are NEVER permitted to download raw KYC credentials.
+    match /kyc_docs/{tutorUserId}/{fileName} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == tutorUserId
+        || isAdmin()
+      );
+      allow write: if isSignedIn()
+        && request.auth.uid == tutorUserId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|image/.*');
+    }
+
+    // Booking-scoped learning materials (< 15 MB)
+    match /materials/{bookingId}/{fileName} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.tutorUserId == request.auth.uid
+        || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.parentUserId == request.auth.uid
+        || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.studentUserId == request.auth.uid
+      );
+      allow write: if isSignedIn()
+        && request.resource.size < 15 * 1024 * 1024
+        && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.tutorUserId == request.auth.uid;
+    }
+
+    // Optional tutor/user profile avatars (< 2 MB, image only)
+    match /profile_photos/{userId}/{fileName} {
+      allow read: if true;
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

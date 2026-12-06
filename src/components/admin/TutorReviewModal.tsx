@@ -348,7 +348,19 @@ export function TutorReviewModal({
                         </div>
 
                         <div className="pt-2 border-t border-border-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
-                          <span>Document: {qual.documentName}</span>
+                          <span className="flex items-center gap-2 flex-wrap">
+                            <span>Document: {qual.documentName}</span>
+                            {/^https?:\/\//i.test(qual.documentUrl) && (
+                              <a
+                                href={qual.documentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-brand-700 underline hover:text-brand-600"
+                              >
+                                Open Uploaded File
+                              </a>
+                            )}
+                          </span>
                           <span>
                             Audit Status:{' '}
                             {qual.verifiedAt

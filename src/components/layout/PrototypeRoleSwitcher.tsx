@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
 import { DEMO_PERSONAS } from '@/data/seedMockData';
 import { cn } from '@/lib/cn';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { ROLE_HOME_PATH, ROLE_METADATA, type UserRole } from '@/types/rbac';
 
 const roleBadgeMap: Record<UserRole, 'parent' | 'tutor' | 'student' | 'admin'> = {
@@ -16,7 +17,8 @@ const roleBadgeMap: Record<UserRole, 'parent' | 'tutor' | 'student' | 'admin'> =
 };
 
 export function PrototypeRoleSwitcher() {
-  const isEnabled = import.meta.env.VITE_ENABLE_DEMO_SWITCHER !== 'false';
+  const isEnabled =
+    DATA_PROVIDER !== 'firebase' && import.meta.env.VITE_ENABLE_DEMO_SWITCHER !== 'false';
   const { user, switchDemoPersona, resetDemoData } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);

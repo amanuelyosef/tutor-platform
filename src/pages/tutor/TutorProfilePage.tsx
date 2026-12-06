@@ -28,6 +28,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { curriculumService, tutorService } from '@/services';
 import type { TutorFullBundle } from '@/services/interfaces/tutorService';
 import type {
@@ -122,6 +123,7 @@ export function TutorProfilePage() {
   const [graduationYear, setGraduationYear] = useState(String(new Date().getFullYear() - 2));
   const [documentName, setDocumentName] = useState('');
   const [documentUrl, setDocumentUrl] = useState('');
+  const [selectedCredentialFile, setSelectedCredentialFile] = useState<File | null>(null);
   const [addingQual, setAddingQual] = useState(false);
   const [removingQualId, setRemovingQualId] = useState<string | null>(null);
 
@@ -279,6 +281,7 @@ export function TutorProfilePage() {
   function handleCredentialFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    setSelectedCredentialFile(file);
     setDocumentName(file.name);
     const slug = file.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-');
     setDocumentUrl(`/mock-docs/${slug}`);
@@ -362,6 +365,7 @@ export function TutorProfilePage() {
         graduationYear: Number(graduationYear),
         documentName: fallbackFileName,
         documentUrl: fallbackUrl,
+        file: selectedCredentialFile ?? undefined,
       });
 
       setBundle((prev) =>
@@ -371,6 +375,7 @@ export function TutorProfilePage() {
       setInstitution('');
       setDocumentName('');
       setDocumentUrl('');
+      setSelectedCredentialFile(null);
       bumpDataVersion();
       setFeedback({
         type: 'success',
@@ -985,7 +990,9 @@ export function TutorProfilePage() {
                         {documentName || 'Select PDF, PNG, or JPG certificate'}
                       </span>
                       <span className="text-[11px] text-text-secondary mt-0.5">
-                        Simulated secure upload for Admin KYC review
+                        {DATA_PROVIDER === 'firebase'
+                          ? 'Encrypted upload to private KYC Storage (< 5 MB)'
+                          : 'Simulated secure upload for Admin KYC review'}
                       </span>
                       <input
                         type="file"

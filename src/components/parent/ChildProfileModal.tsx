@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Toggle } from '@/components/ui/Toggle';
 import { DEMO_PASSWORD } from '@/data/seedMockData';
 import { cn } from '@/lib/cn';
+import { DATA_PROVIDER } from '@/lib/firebase';
 import { configService, curriculumService, studentService } from '@/services';
 import type { StudentFormPayload, StudentWithAccountInfo } from '@/services/interfaces/studentService';
 import type { Curriculum, EducationLevel, GradeLevel, Subject } from '@/types/domain';
@@ -422,7 +423,11 @@ export function ChildProfileModal({
                 placeholder={emailPlaceholder}
                 value={studentEmail}
                 onChange={(e) => setStudentEmail(e.target.value)}
-                helperText={`Leave blank to auto-assign "${emailPlaceholder}". Demo password: ${DEMO_PASSWORD}`}
+                helperText={
+                  DATA_PROVIDER === 'firebase'
+                    ? `Leave blank to auto-assign "${emailPlaceholder}". Initial password: ${DEMO_PASSWORD}`
+                    : `Leave blank to auto-assign "${emailPlaceholder}". Demo password: ${DEMO_PASSWORD}`
+                }
               />
             </div>
           )}

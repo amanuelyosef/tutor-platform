@@ -16,7 +16,7 @@ import { loadTaxonomyMaps } from '@/lib/taxonomyLookup';
 import { bookingService, configService, studentService } from '@/services';
 import type { StudentWithAccountInfo } from '@/services/interfaces/studentService';
 import type { PublicTutorProfile } from '@/services/interfaces/tutorService';
-import { loadMockState } from '@/services/mock/mockStore';
+import { getParentProfileForUser } from '@/services/portalQueries';
 import type {
   Booking,
   Curriculum,
@@ -79,16 +79,15 @@ export function RequestBookingModal({
       setCreatedBooking(null);
 
       try {
-        const [studentList, taxMaps, sysConfig] = await Promise.all([
+        const [studentList, taxMaps, sysConfig, parentProfile] = await Promise.all([
           studentService.getStudentsByParentUserId(currentUserId),
           loadTaxonomyMaps(),
           configService.getSystemConfig(),
+          getParentProfileForUser(currentUserId),
         ]);
 
         if (!active) return;
 
-        const mockState = loadMockState();
-        const parentProfile = mockState.parents.find((p) => p.userId === currentUserId);
         const subCity = parentProfile?.subCity || BRAND_CONFIG.defaultCity;
 
         setChildren(studentList);

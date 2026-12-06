@@ -37,6 +37,7 @@ export interface AddQualificationPayload {
   graduationYear: number;
   documentName: string;
   documentUrl: string;
+  file?: File;
 }
 
 export interface TutorSearchFilters {

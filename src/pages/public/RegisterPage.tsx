@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, GraduationCap, Shield, UserCheck, Users } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
 import { curriculumService } from '@/services';
-import { ROLE_HOME_PATH } from '@/types/rbac';
+import { resolvePostAuthDestination, type AuthRedirectState } from '@/types/rbac';
 
 type RegisterableRole = 'PARENT' | 'TUTOR';
 
@@ -45,7 +45,11 @@ function evaluatePasswordStrength(password: string): PasswordStrength {
 export function RegisterPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { register } = useAuth();
+  const redirectState = (location.state as AuthRedirectState | null) ?? null;
+  const fromPath = redirectState?.from?.pathname;
+  const selectedTutorName = redirectState?.selectedTutorName;
 
   const initialRole: RegisterableRole =
     searchParams.get('role')?.toUpperCase() === 'TUTOR' ? 'TUTOR' : 'PARENT';
@@ -89,7 +93,7 @@ export function RegisterPage() {
 
   function handleRoleChange(nextRole: RegisterableRole) {
     setRole(nextRole);
-    setSearchParams({ role: nextRole });
+    setSearchParams({ role: nextRole }, { state: location.state, replace: true });
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -121,7 +125,7 @@ export function RegisterPage() {
         subCity,
         password,
       });
-      navigate(ROLE_HOME_PATH[created.role], { replace: true });
+      navigate(resolvePostAuthDestination(created.role, fromPath), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create account.');
     } finally {
@@ -203,6 +207,13 @@ export function RegisterPage() {
               safely from the Parent Portal.
             </p>
           </Alert>
+
+          {selectedTutorName && (
+            <Alert variant="info" className="mb-5">
+              Create a Parent account to view <strong>{selectedTutorName}</strong>&apos;s full
+              profile and request a tutoring session.
+            </Alert>
+          )}
 
           {error && (
             <Alert variant="danger" className="mb-5">
@@ -314,7 +325,11 @@ export function RegisterPage() {
 
           <p className="mt-5 text-center text-sm text-text-secondary">
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-brand-700 hover:text-brand-600">
+            <Link
+              to="/login"
+              state={location.state}
+              className="font-semibold text-brand-700 hover:text-brand-600"
+            >
               Sign In
             </Link>
           </p>

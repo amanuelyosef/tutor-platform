@@ -19,8 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useAuth } from '@/context/AuthContext';
-import { curriculumService } from '@/services';
-import { loadMockState } from '@/services/mock/mockStore';
+import { bookingService, curriculumService, tutorService } from '@/services';
 import type {
   Curriculum,
   Lesson,
@@ -54,10 +53,13 @@ export function TutorDashboardPage() {
       if (!user) return;
       setLoading(true);
       try {
-        const state = loadMockState();
-        const tutor = state.tutors.find((t) => t.userId === user.id) ?? null;
+        const [bundle, tutorBookings, allCurricula] = await Promise.all([
+          tutorService.getTutorBundleByUserId(user.id),
+          bookingService.getBookingsForTutor(user.id),
+          curriculumService.getCurricula(false),
+        ]);
 
-        const allCurricula = await curriculumService.getCurricula(false);
+        const tutor = bundle?.tutor ?? null;
         const curriculumMap = new Map<string, Curriculum>(
           allCurricula.map((c) => [c.id, c]),
         );
@@ -70,31 +72,21 @@ export function TutorDashboardPage() {
           }),
         );
 
-        const myQuals = tutor
-          ? state.qualifications.filter((q) => q.tutorId === tutor.id)
-          : [];
-        const myScore = tutor
-          ? state.tutorScores.find((s) => s.tutorId === tutor.id) ?? null
-          : null;
+        const myQuals = bundle?.qualifications ?? [];
+        const myScore = bundle?.score ?? null;
 
-        const myBookings = tutor
-          ? state.bookings.filter((b) => b.tutorId === tutor.id)
-          : [];
-        const bookingMap = new Map(myBookings.map((b) => [b.id, b]));
-        const studentMap = new Map(state.students.map((s) => [s.id, s]));
-
-        const sessions: AssignedSessionPreview[] = state.lessons
-          .filter((l) => l.status === 'SCHEDULED' && bookingMap.has(l.bookingId))
-          .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
-          .map((lesson) => {
-            const b = bookingMap.get(lesson.bookingId)!;
-            return {
-              lesson,
-              studentName: studentMap.get(b.studentId)?.fullName ?? 'Assigned Student',
-              subjectName: subjectMap.get(b.subjectId)?.name ?? 'Subject',
-              deliveryMode: b.deliveryMode,
-            };
-          });
+        const sessions: AssignedSessionPreview[] = tutorBookings
+          .flatMap((item) =>
+            item.lessons
+              .filter((l) => l.lesson.status === 'SCHEDULED')
+              .map((l) => ({
+                lesson: l.lesson,
+                studentName: item.student.fullName,
+                subjectName: subjectMap.get(item.booking.subjectId)?.name ?? 'Subject',
+                deliveryMode: item.booking.deliveryMode,
+              })),
+          )
+          .sort((a, b) => a.lesson.scheduledStart.localeCompare(b.lesson.scheduledStart));
 
         if (active) {
           setTutorProfile(tutor);

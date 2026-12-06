@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed:firestore": "tsx scripts/seedFirestore.ts",
+    "seed:emulator": "tsx scripts/seedFirestore.ts --emulator"
   },
   "dependencies": {
     "firebase": "^13.4.0",
@@ -23,7 +25,9 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "firebase-admin": "^14.5.1",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }

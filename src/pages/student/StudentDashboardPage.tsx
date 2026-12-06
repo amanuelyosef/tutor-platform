@@ -16,13 +16,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { curriculumService, materialsService } from '@/services';
-import { loadMockState } from '@/services/mock/mockStore';
+import type { PublicTutorProfile } from '@/services/interfaces/tutorService';
+import { getStudentDashboardContext } from '@/services/portalQueries';
 import type {
   LearningMaterial,
   Lesson,
   ProgressReport,
   StudentProfile,
-  TutorProfile,
 } from '@/types/domain';
 
 interface StudentLessonPreview {
@@ -37,7 +37,7 @@ export function StudentDashboardPage() {
   const [studentProfile, setStudentProfile] = useState<StudentProfile | null>(null);
   const [curriculumName, setCurriculumName] = useState('');
   const [gradeName, setGradeName] = useState('');
-  const [assignedTutor, setAssignedTutor] = useState<TutorProfile | null>(null);
+  const [assignedTutor, setAssignedTutor] = useState<PublicTutorProfile | null>(null);
   const [assignedSubject, setAssignedSubject] = useState('');
   const [upcomingLessons, setUpcomingLessons] = useState<StudentLessonPreview[]>([]);
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
@@ -50,8 +50,8 @@ export function StudentDashboardPage() {
       if (!user) return;
       setLoading(true);
       try {
-        const state = loadMockState();
-        const student = state.students.find((s) => s.userId === user.id) ?? null;
+        const ctx = await getStudentDashboardContext(user.id);
+        const student = ctx.student;
 
         if (!student) {
           if (active) setLoading(false);
@@ -69,42 +69,23 @@ export function StudentDashboardPage() {
         const grade = grades.find((g) => g.id === student.gradeId);
         const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
 
-        const myBookings = state.bookings.filter(
-          (b) => b.studentId === student.id && (b.status === 'ACTIVE' || b.status === 'ACCEPTED'),
-        );
-        const primaryBooking = myBookings[0] ?? null;
-        const tutor = primaryBooking
-          ? state.tutors.find((t) => t.id === primaryBooking.tutorId) ?? null
-          : null;
-
-        const bookingById = new Map(myBookings.map((b) => [b.id, b]));
-        const scheduled = state.lessons
-          .filter((l) => l.status === 'SCHEDULED' && bookingById.has(l.bookingId))
-          .sort((a, b) => a.scheduledStart.localeCompare(b.scheduledStart))
-          .map((lesson) => {
-            const b = bookingById.get(lesson.bookingId)!;
-            return {
-              lesson,
-              subjectName: subjectMap.get(b.subjectId) ?? 'Subject',
-              deliveryMode: b.deliveryMode,
-            };
-          });
-
-        const reports = state.progressReports
-          .filter((r) => r.studentId === student.id)
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const scheduled = ctx.upcomingLessons.map((item) => ({
+          lesson: item.lesson,
+          subjectName: subjectMap.get(item.subjectId) ?? 'Subject',
+          deliveryMode: item.deliveryMode,
+        }));
 
         if (active) {
           setStudentProfile(student);
           setCurriculumName(curr?.name ?? 'Curriculum');
           setGradeName(grade?.name ?? 'Grade');
-          setAssignedTutor(tutor);
+          setAssignedTutor(ctx.assignedTutor);
           setAssignedSubject(
-            primaryBooking ? subjectMap.get(primaryBooking.subjectId) ?? 'Tutoring' : '',
+            ctx.assignedSubjectId ? subjectMap.get(ctx.assignedSubjectId) ?? 'Tutoring' : '',
           );
           setUpcomingLessons(scheduled);
           setMaterials(studentMaterials);
-          setLatestReport(reports[0] ?? null);
+          setLatestReport(ctx.latestReport);
         }
       } finally {
         if (active) setLoading(false);

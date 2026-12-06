@@ -2,6 +2,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_DATA_PROVIDER?: string;
+  readonly VITE_USE_FIREBASE_EMULATORS?: string;
   readonly VITE_ENABLE_DEMO_SWITCHER?: string;
   readonly VITE_FIREBASE_API_KEY?: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN?: string;

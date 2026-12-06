@@ -1,0 +1,660 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return (isSignedIn() && 'role' in request.auth.token && request.auth.token.role != null)
+        ? request.auth.token.role
+        : (userDocExists() ? userData().role : null);
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() == 'ADMIN';
+    }
+
+    function isActiveAccount() {
+      return isSignedIn() && (!userDocExists() || userData().status == 'ACTIVE');
+    }
+
+    function systemConfig() {
+      return get(/databases/$(database)/documents/system_configs/default).data;
+    }
+
+    function minLessonsForReview() {
+      return exists(/databases/$(database)/documents/system_configs/default)
+        ? systemConfig().minLessonsForReview
+        : 2;
+    }
+
+    function allowIndependentStudentLogin() {
+      return !exists(/databases/$(database)/documents/system_configs/default)
+        || systemConfig().allowIndependentStudentLogin == true;
+    }
+
+    function hasUnlockedBooking(parentUid, tutorId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/booking_access/$(parentUid + '_' + tutorId));
+    }
+
+    // -----------------------------------------------------------------------
+    // 1. Users & Role Profiles
+    // -----------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+        || (resource.data.role == 'STUDENT' && 'parentUserId' in resource.data && resource.data.parentUserId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == uid
+          && request.resource.data.id == uid
+          && request.resource.data.role in ['PARENT', 'TUTOR']
+          && request.resource.data.status == 'ACTIVE'
+        )
+        || (
+          userRole() == 'PARENT'
+          && request.resource.data.role == 'STUDENT'
+          && request.resource.data.parentUserId == request.auth.uid
+          && request.resource.data.status == 'ACTIVE'
+          && allowIndependentStudentLogin()
+        )
+      );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.id == resource.data.id
+        )
+        || (
+          userRole() == 'PARENT'
+          && resource.data.role == 'STUDENT'
+          && resource.data.parentUserId == request.auth.uid
+          && request.resource.data.role == 'STUDENT'
+          && request.resource.data.parentUserId == request.auth.uid
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    match /parents/{parentId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.userId == request.auth.uid
+          && (parentId == request.auth.uid || userRole() == 'PARENT')
+        )
+      );
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // K-12 Child Protection (FR-006)
+    match /students/{studentId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || ('userId' in resource.data && resource.data.userId != null && resource.data.userId == request.auth.uid)
+        || ('assignedTutorUserIds' in resource.data && resource.data.assignedTutorUserIds != null && request.auth.uid in resource.data.assignedTutorUserIds)
+        || isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          userRole() == 'PARENT'
+          && isActiveAccount()
+          && request.resource.data.parentUserId == request.auth.uid
+        )
+      );
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.parentUserId == request.auth.uid
+          && request.resource.data.parentUserId == resource.data.parentUserId
+        )
+      );
+      allow delete: if isSignedIn() && (
+        isAdmin()
+        || resource.data.parentUserId == request.auth.uid
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. Tutors, Isolated PII Contact, Qualifications, Capabilities & Scores
+    // -----------------------------------------------------------------------
+    // FR-014 Visibility Gate: PENDING & REJECTED tutors strictly hidden from parents/public.
+    match /tutors/{tutorId} {
+      allow read: if resource.data.verificationStatus == 'VERIFIED'
+        || (isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin()));
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.userId == request.auth.uid
+          && request.resource.data.verificationStatus == 'PENDING'
+        )
+      );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && (
+            request.resource.data.verificationStatus == resource.data.verificationStatus
+            || request.resource.data.verificationStatus == 'PENDING'
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // Guideline Sec 6: Isolated PII sub-doc! Never readable before booking ACCEPTED.
+      match /private/contact {
+        allow read: if isSignedIn() && (
+          (
+            exists(/databases/$(database)/documents/tutors/$(tutorId))
+            && get(/databases/$(database)/documents/tutors/$(tutorId)).data.userId == request.auth.uid
+          )
+          || isAdmin()
+          || hasUnlockedBooking(request.auth.uid, tutorId)
+        );
+        allow create, update: if isSignedIn() && (
+          (
+            existsAfter(/databases/$(database)/documents/tutors/$(tutorId))
+            && getAfter(/databases/$(database)/documents/tutors/$(tutorId)).data.userId == request.auth.uid
+          )
+          || isAdmin()
+        );
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Unlock grant created transactionally when a tutor accepts a booking.
+    match /booking_access/{accessId} {
+      allow get: if isSignedIn() && (
+        resource == null
+        || resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow create, update: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.tutorUserId == request.auth.uid
+          && accessId == request.resource.data.parentUserId + '_' + request.resource.data.tutorId
+        )
+      );
+      allow delete: if isSignedIn() && (
+        isAdmin()
+        || resource.data.tutorUserId == request.auth.uid
+        || resource.data.parentUserId == request.auth.uid
+      );
+    }
+
+    // Raw KYC documents stay strictly private to owning tutor and Admin.
+    match /qualifications/{qualId} {
+      allow read: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.verifiedBy == null
+          && request.resource.data.verifiedAt == null
+        )
+      );
+      allow update: if isAdmin();
+      allow delete: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
+    match /tutor_subject_mappings/{mappingId} {
+      allow read: if true;
+      allow create: if isSignedIn() && (
+        request.resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow update: if isSignedIn() && (
+        (resource.data.tutorUserId == request.auth.uid && request.resource.data.tutorUserId == request.auth.uid)
+        || isAdmin()
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
+    match /tutor_availability/{slotId} {
+      allow read: if true;
+      allow create: if isSignedIn() && (
+        request.resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow update: if isSignedIn() && (
+        (resource.data.tutorUserId == request.auth.uid && request.resource.data.tutorUserId == request.auth.uid)
+        || isAdmin()
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
+    // Stage 6A allows Admin, owning tutor, or booked parent (after verified review) to refresh score;
+    // Stage 6B Cloud Functions lock this strictly read-only from clients.
+    match /tutor_scores/{tutorId} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && (
+        isAdmin()
+        || (
+          exists(/databases/$(database)/documents/tutors/$(tutorId))
+          && get(/databases/$(database)/documents/tutors/$(tutorId)).data.userId == request.auth.uid
+        )
+        || hasUnlockedBooking(request.auth.uid, tutorId)
+      )
+      && request.resource.data.overallScore >= 0
+      && request.resource.data.overallScore <= 100;
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Taxonomy, Locations & Platform Config (Admin Governed)
+    // -----------------------------------------------------------------------
+    match /curricula/{currId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /grades/{gradeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /subjects/{subjectId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /metadata/{docId} {
+      allow read: if docId == 'locations' || isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /system_configs/{configId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. Bookings, Lessons & Attendance
+    // -----------------------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || ('studentUserId' in resource.data && resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isActiveAccount()
+        && userRole() == 'PARENT'
+        && request.resource.data.parentUserId == request.auth.uid
+        && request.resource.data.status == 'REQUESTED'
+        && request.resource.data.completedLessonsCount == 0
+        && exists(/databases/$(database)/documents/tutors/$(request.resource.data.tutorId))
+        && get(/databases/$(database)/documents/tutors/$(request.resource.data.tutorId)).data.verificationStatus == 'VERIFIED';
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.parentUserId == resource.data.parentUserId
+          && request.resource.data.tutorUserId == resource.data.tutorUserId
+          && (
+            (resource.data.status == 'REQUESTED' && request.resource.data.status in ['ACCEPTED', 'REJECTED'])
+            || (resource.data.status == 'ACCEPTED' && request.resource.data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED'])
+            || (resource.data.status == 'ACTIVE' && request.resource.data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED'])
+          )
+        )
+        || (
+          resource.data.parentUserId == request.auth.uid
+          && request.resource.data.parentUserId == resource.data.parentUserId
+          && request.resource.data.tutorUserId == resource.data.tutorUserId
+          && request.resource.data.completedLessonsCount == resource.data.completedLessonsCount
+          && (
+            (resource.data.status in ['REQUESTED', 'ACCEPTED', 'ACTIVE'] && request.resource.data.status == 'CANCELLED')
+            || (resource.data.status in ['ACCEPTED', 'ACTIVE'] && request.resource.data.status == 'COMPLETED')
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    match /lessons/{lessonId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.status == 'SCHEDULED'
+        )
+      );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.tutorUserId == resource.data.tutorUserId
+          && request.resource.data.parentUserId == resource.data.parentUserId
+        )
+        || (
+          resource.data.parentUserId == request.auth.uid
+          && request.resource.data.tutorUserId == resource.data.tutorUserId
+          && request.resource.data.parentUserId == resource.data.parentUserId
+          && (
+            (resource.data.status == 'COMPLETED' && request.resource.data.status == 'COMPLETED')
+            || (resource.data.status == 'SCHEDULED' && request.resource.data.status == 'CANCELLED')
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    match /attendance/{attendanceId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create, update: if isSignedIn() && (
+        isAdmin()
+        || (
+          attendanceId == request.resource.data.lessonId
+          && (
+            request.resource.data.tutorUserId == request.auth.uid
+            || request.resource.data.parentUserId == request.auth.uid
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Progress Reports & Verified Parent Feedback (FR-035 / FR-036)
+    // -----------------------------------------------------------------------
+    match /progress_reports/{reportId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.masteryScore >= 1
+          && request.resource.data.masteryScore <= 5
+        )
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    match /feedback/{docId} {
+      allow get: if isSignedIn() && (
+        resource == null
+        || isAdmin()
+        || resource.data.parentUserId == request.auth.uid
+        || resource.data.isHiddenByAdmin == false
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || resource.data.parentUserId == request.auth.uid
+        || resource.data.isHiddenByAdmin == false
+      );
+
+      allow create: if isSignedIn()
+        && docId == (request.resource.data.bookingId + '_' + request.resource.data.parentId)
+        && request.resource.data.parentUserId == request.auth.uid
+        && request.resource.data.isHiddenByAdmin == false
+        && request.resource.data.isFlagged == false
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.parentUserId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.completedLessonsCount >= minLessonsForReview();
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.parentUserId == request.auth.uid
+          && request.resource.data.bookingId == resource.data.bookingId
+          && request.resource.data.parentId == resource.data.parentId
+          && request.resource.data.tutorId == resource.data.tutorId
+          && request.resource.data.parentUserId == resource.data.parentUserId
+          && request.resource.data.isHiddenByAdmin == resource.data.isHiddenByAdmin
+        )
+        || (
+          resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.bookingId == resource.data.bookingId
+          && request.resource.data.parentId == resource.data.parentId
+          && request.resource.data.tutorId == resource.data.tutorId
+          && request.resource.data.ratings == resource.data.ratings
+          && request.resource.data.comment == resource.data.comment
+          && request.resource.data.isHiddenByAdmin == resource.data.isHiddenByAdmin
+          && request.resource.data.isFlagged == true
+          && request.resource.data.flaggedByUserId == request.auth.uid
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. Communications, Notifications, Materials & Payments
+    // -----------------------------------------------------------------------
+    // Guideline Sec 6: Mandatory Parent CC supervision on all student threads.
+    match /messages/{msgId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn()
+        && isActiveAccount()
+        && request.resource.data.isParentSupervised == true
+        && request.resource.data.senderUserId == request.auth.uid
+        && exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+        && (
+          request.auth.uid == request.resource.data.parentUserId
+          || request.auth.uid == request.resource.data.tutorUserId
+          || (
+            'studentUserId' in request.resource.data
+            && request.resource.data.studentUserId != null
+            && request.auth.uid == request.resource.data.studentUserId
+            && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status in ['ACCEPTED', 'ACTIVE']
+          )
+        )
+        && request.resource.data.parentUserId == get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.parentUserId
+        && request.resource.data.tutorUserId == get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.tutorUserId
+        && get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status in ['REQUESTED', 'ACCEPTED', 'ACTIVE'];
+
+      allow update, delete: if isAdmin();
+    }
+
+    match /learning_materials/{materialId} {
+      allow read: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || resource.data.parentUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+        || isAdmin()
+      );
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.tutorUserId == request.auth.uid
+          && request.resource.data.completedByStudent == false
+        )
+      );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || resource.data.tutorUserId == request.auth.uid
+        || (
+          resource.data.studentUserId != null
+          && resource.data.studentUserId == request.auth.uid
+          && request.resource.data.bookingId == resource.data.bookingId
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.tutorId == resource.data.tutorId
+        )
+      );
+
+      allow delete: if isSignedIn() && (
+        resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.userId is string
+        && request.resource.data.type is string
+        && request.resource.data.isRead == false;
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.type == resource.data.type
+        )
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+      );
+    }
+
+    match /notification_preferences/{uid} {
+      allow read, write: if isSignedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+      );
+    }
+
+    match /manual_payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.parentUserId == request.auth.uid
+          && request.resource.data.amountEtb > 0
+          && request.resource.data.lessonsCovered >= 1
+        )
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. Safeguarding Reports & Governance Audit Logs
+    // -----------------------------------------------------------------------
+    match /safety_reports/{reportId} {
+      allow read: if isSignedIn() && (
+        isAdmin()
+        || resource.data.reportedByUserId == request.auth.uid
+        || resource.data.parentUserId == request.auth.uid
+        || resource.data.tutorUserId == request.auth.uid
+        || (resource.data.studentUserId != null && resource.data.studentUserId == request.auth.uid)
+      );
+
+      allow create: if isSignedIn()
+        && request.resource.data.reportedByUserId == request.auth.uid
+        && request.resource.data.status == 'OPEN'
+        && (
+          isAdmin()
+          || (
+            exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId))
+            && (
+              request.auth.uid == get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.parentUserId
+              || request.auth.uid == get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.tutorUserId
+              || ('studentUserId' in get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data && request.auth.uid == get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.studentUserId)
+            )
+          )
+        );
+
+      allow update, delete: if isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.actorUserId == request.auth.uid
+          && request.resource.data.action in ['SAFETY_REPORT_FILED', 'MANUAL_PAYMENT_RECORDED']
+        )
+      );
+      allow update, delete: if false;
+    }
+  }
+}

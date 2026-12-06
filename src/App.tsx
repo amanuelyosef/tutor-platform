@@ -20,6 +20,7 @@ import { TutorDiscoveryPage } from '@/pages/parent/TutorDiscoveryPage';
 import { ForgotPasswordPage } from '@/pages/public/ForgotPasswordPage';
 import { LandingPage } from '@/pages/public/LandingPage';
 import { LoginPage } from '@/pages/public/LoginPage';
+import { PublicTutorDiscoveryPage } from '@/pages/public/PublicTutorDiscoveryPage';
 import { RegisterPage } from '@/pages/public/RegisterPage';
 import { UnauthorizedPage } from '@/pages/public/UnauthorizedPage';
 import { StudentDashboardPage } from '@/pages/student/StudentDashboardPage';
@@ -41,6 +42,7 @@ export function App() {
         <Routes>
           {/* Public & Auth Routes */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/tutors" element={<PublicTutorDiscoveryPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

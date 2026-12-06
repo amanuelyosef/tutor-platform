@@ -36,7 +36,7 @@ import {
   videoRoomProvider,
 } from '@/services';
 import type { ResolvedSafetyReport } from '@/services/interfaces/safetyService';
-import { loadMockState } from '@/services/mock/mockStore';
+import { getAdminStudentLoginCounts } from '@/services/portalQueries';
 import type { AuditLogEntry, SafetyReportStatus, SystemConfig } from '@/types/domain';
 import type { UserRole } from '@/types/rbac';
 
@@ -112,14 +112,14 @@ export function AdminSafetyPage() {
   const loadGovernance = useCallback(async () => {
     setLoading(true);
     try {
-      const [reports, config, logs] = await Promise.all([
+      const [reports, config, logs, studentCounts] = await Promise.all([
         safetyService.getAllReportsForAdmin(),
         configService.getSystemConfig(),
         auditService.getAuditLogsForAdmin(),
+        getAdminStudentLoginCounts(),
       ]);
-      const state = loadMockState();
-      const totalStudents = state.students.length;
-      const supervisedStudents = state.students.filter((s) => Boolean(s.userId)).length;
+      const totalStudents = studentCounts.totalStudents;
+      const supervisedStudents = studentCounts.supervisedStudents;
 
       setSafetyReports(reports);
       setSysConfig(config);
