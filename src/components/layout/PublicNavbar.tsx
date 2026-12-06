@@ -42,14 +42,14 @@ export function PublicNavbar() {
           >
             Find Tutors
           </Link>
-          <a href="/#how-it-works" className="hover:text-brand-700 transition-colors">
-            How It Works
-          </a>
           <a href="/#curricula" className="hover:text-brand-700 transition-colors">
             Curricula
           </a>
-          <a href="/#safety" className="hover:text-brand-700 transition-colors">
-            Safety
+          <a href="/#how-it-works" className="hover:text-brand-700 transition-colors">
+            How It Works
+          </a>
+          <a href="/#stories" className="hover:text-brand-700 transition-colors">
+            Stories
           </a>
         </nav>
 
@@ -65,7 +65,7 @@ export function PublicNavbar() {
                   Sign In
                 </Button>
               </Link>
-              <Link to="/register">
+              <Link to="/register?role=PARENT">
                 <Button size="md">Get Started</Button>
               </Link>
             </>
@@ -97,13 +97,6 @@ export function PublicNavbar() {
               Find Tutors
             </Link>
             <a
-              href="/#how-it-works"
-              onClick={() => setMobileOpen(false)}
-              className="py-1.5 hover:text-brand-700"
-            >
-              How It Works
-            </a>
-            <a
               href="/#curricula"
               onClick={() => setMobileOpen(false)}
               className="py-1.5 hover:text-brand-700"
@@ -111,11 +104,18 @@ export function PublicNavbar() {
               Curricula
             </a>
             <a
-              href="/#safety"
+              href="/#how-it-works"
               onClick={() => setMobileOpen(false)}
               className="py-1.5 hover:text-brand-700"
             >
-              Safety
+              How It Works
+            </a>
+            <a
+              href="/#stories"
+              onClick={() => setMobileOpen(false)}
+              className="py-1.5 hover:text-brand-700"
+            >
+              Stories
             </a>
           </div>
           <div className="pt-2 border-t border-border-subtle flex flex-col gap-2">
@@ -130,7 +130,7 @@ export function PublicNavbar() {
                     Sign In
                   </Button>
                 </Link>
-                <Link to="/register" onClick={() => setMobileOpen(false)}>
+                <Link to="/register?role=PARENT" onClick={() => setMobileOpen(false)}>
                   <Button fullWidth>Get Started</Button>
                 </Link>
               </>

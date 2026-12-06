@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   RotateCcw,
@@ -58,6 +58,13 @@ const DELIVERY_MODES: Array<{ value: DeliveryMode | 'ALL'; label: string }> = [
   { value: 'BOTH', label: 'Both' },
 ];
 
+function parseDeliveryModeParam(value: string | null): DeliveryMode | 'ALL' {
+  if (value === 'PHYSICAL' || value === 'ONLINE' || value === 'BOTH') {
+    return value;
+  }
+  return 'ALL';
+}
+
 export interface TutorDiscoveryWorkspaceProps {
   mode: 'public' | 'parent';
   onSelectTutor?: (item: TutorDiscoveryItem) => void;
@@ -93,16 +100,21 @@ export function TutorDiscoveryWorkspace({
   const [cascadeGrades, setCascadeGrades] = useState<GradeLevel[]>([]);
   const [cascadeSubjects, setCascadeSubjects] = useState<Subject[]>([]);
 
-  // Filter state
+  // Filter state (hydrated from URL query parameters for Home Page deep-links)
+  const initialSearchParamsString = searchParams.toString();
+  const lastSearchParamsRef = useRef<string>(initialSearchParamsString);
+
   const [selectedChildId, setSelectedChildId] = useState<string>(
     () => (canLoadParentChildren ? searchParams.get('childId') ?? '' : ''),
   );
-  const [searchQuery, setSearchQuery] = useState('');
-  const [curriculumId, setCurriculumId] = useState('');
-  const [gradeId, setGradeId] = useState('');
-  const [subjectId, setSubjectId] = useState('');
-  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode | 'ALL'>('ALL');
-  const [subCity, setSubCity] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') ?? '');
+  const [curriculumId, setCurriculumId] = useState(() => searchParams.get('curriculumId') ?? '');
+  const [gradeId, setGradeId] = useState(() => searchParams.get('gradeId') ?? '');
+  const [subjectId, setSubjectId] = useState(() => searchParams.get('subjectId') ?? '');
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode | 'ALL'>(() =>
+    parseDeliveryModeParam(searchParams.get('deliveryMode')),
+  );
+  const [subCity, setSubCity] = useState(() => searchParams.get('subCity') ?? '');
   const [maxRateSlider, setMaxRateSlider] = useState(2000);
   const [minYearsExperience, setMinYearsExperience] = useState('');
   const [dayOfWeek, setDayOfWeek] = useState('');
@@ -168,6 +180,31 @@ export function TutorDiscoveryWorkspace({
 
   // Sync ?childId= query parameter once children are loaded
   const urlChildId = canLoadParentChildren ? searchParams.get('childId') ?? '' : '';
+  const searchParamsKey = searchParams.toString();
+
+  // Sync deep-link query params when navigating between filtered discovery links
+  useEffect(() => {
+    if (searchParamsKey === lastSearchParamsRef.current) return;
+    lastSearchParamsRef.current = searchParamsKey;
+    if (urlChildId) return;
+
+    setSearchQuery(searchParams.get('q') ?? '');
+    setCurriculumId(searchParams.get('curriculumId') ?? '');
+    setGradeId(searchParams.get('gradeId') ?? '');
+    setSubjectId(searchParams.get('subjectId') ?? '');
+    setDeliveryMode(parseDeliveryModeParam(searchParams.get('deliveryMode')));
+    setSubCity(searchParams.get('subCity') ?? '');
+  }, [searchParamsKey, searchParams, urlChildId]);
+
+  // If ?subjectId= was supplied without ?curriculumId=, infer curriculum once catalog is ready
+  useEffect(() => {
+    if (loadingCatalog || !subjectId || curriculumId) return;
+    const matchedSubject = subjectMap.get(subjectId);
+    if (matchedSubject) {
+      setCurriculumId(matchedSubject.curriculumId);
+    }
+  }, [loadingCatalog, subjectId, curriculumId, subjectMap]);
+
   useEffect(() => {
     if (!canLoadParentChildren || loadingCatalog) return;
     if (!urlChildId) {
@@ -302,9 +339,8 @@ export function TutorDiscoveryWorkspace({
     setMinYearsExperience('');
     setDayOfWeek('');
     setSortBy('RECOMMENDED');
-    if (canLoadParentChildren) {
-      setSearchParams({}, { replace: true });
-    }
+    lastSearchParamsRef.current = '';
+    setSearchParams({}, { replace: true });
   }
 
   const activeFilterCount = useMemo(() => {

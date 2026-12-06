@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Briefcase, CheckCircle2, LogIn, MapPin, UserPlus } from 'lucide-react';
 import { TutorDiscoveryWorkspace } from '@/components/discovery/TutorDiscoveryWorkspace';
+import { PublicFooter } from '@/components/layout/PublicFooter';
 import { PublicNavbar } from '@/components/layout/PublicNavbar';
 import { Alert } from '@/components/ui/Alert';
 import { Avatar } from '@/components/ui/Avatar';
@@ -93,22 +94,7 @@ export function PublicTutorDiscoveryPage() {
         />
       </main>
 
-      <footer className="border-t border-border-subtle bg-surface-card py-6 mt-8">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-text-secondary">
-          <p>
-            <strong className="text-text-primary">{BRAND_CONFIG.fullName}</strong> • K–12 Home &amp;
-            Online Tutoring ({BRAND_CONFIG.defaultCity}, {BRAND_CONFIG.market})
-          </p>
-          <div className="flex items-center gap-4">
-            <Link to="/login" className="hover:text-brand-700 font-medium">
-              Sign In
-            </Link>
-            <Link to="/register" className="hover:text-brand-700 font-medium">
-              Create Account
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
 
       {/* Login Required Prompt Modal when guest or non-parent selects a tutor */}
       <Modal

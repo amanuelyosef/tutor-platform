@@ -13,6 +13,8 @@
 
   --color-surface-canvas: #F8FAFC;
   --color-surface-card: #FFFFFF;
+  --color-surface-warm: #FDFBF7;
+  --color-surface-warm-alt: #F6F1E7;
   --color-border-subtle: #E2E8F0;
 
   --color-text-primary: #0F172A;
@@ -47,5 +49,68 @@
   h5,
   h6 {
     font-family: var(--font-display);
+  }
+}
+
+@keyframes bp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bp-float-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes bp-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-bp-fade-up {
+  animation: bp-fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bp-float-slow {
+  animation: bp-float-slow 6s ease-in-out infinite;
+}
+
+.animate-bp-float-delayed {
+  animation: bp-float-slow 7s ease-in-out 1.2s infinite;
+}
+
+.animate-bp-panel-enter {
+  animation: bp-panel-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-bp-fade-up,
+  .animate-bp-float-slow,
+  .animate-bp-float-delayed,
+  .animate-bp-panel-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
